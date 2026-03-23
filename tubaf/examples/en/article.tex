@@ -1,0 +1,69 @@
+\documentclass[black]{tubaf-article}
+\usepackage[sans]{tubaf-fonts}
+
+\usepackage[english]{babel}
+
+\usepackage{graphicx}
+\usepackage{blindtext}
+
+\usepackage{tabularray}
+\UseTblrLibrary{booktabs}
+
+\usepackage[style=numeric, backend=biber, sorting=none]{biblatex}
+\addbibresource{refs.bib}
+
+% Document
+\begin{document}
+	\title{A Long Awaited Article}
+	\subtitle{My Most Important Document Ever and Ever and Ever and Ever\ldots}
+	\author{Max Mustermann \and Erika Mustermann}
+	\date{\today}
+	\subject{Research Article}
+	\publishers{TU Bergakademie Freiberg}
+	
+	\titlefoot{Some text to display at the foot of the title.}
+	
+	\logo{\includegraphics{innovative-hochschule}, \includegraphics{bg}} % Logo of Institute, Project etc.
+	
+	\maketitle
+	
+	\begin{abstract}
+		Abstract. \blindtext
+	\end{abstract}
+	
+	\tableofcontents
+	
+	\blinddocument % generate some blindtext
+	
+	\begin{table}[b]
+		\centering
+		\caption{A Table}
+		\label{tab:1}
+		\begin{tblr}{lrc}
+			\toprule
+			Left    & Center  & Right   \\
+			\midrule
+			Content & Content & Content \\
+			\bottomrule
+		\end{tblr}
+	\end{table}
+	
+	\Blindtext % generate some blindtext
+	
+	\begin{figure}
+		\centering
+		\colorbox{tubaf-accent-blue1}{
+			\begin{minipage}{.8\linewidth}
+				\hfill
+				\vspace{5cm}
+			\end{minipage}
+		}
+		\caption{A Figure}\label{fig:1}
+	\end{figure}
+	
+	\Blindtext % generate some blindtext
+	
+	\nocite{*} % include all entries in the bibliography for testing
+	\printbibliography
+	
+\end{document}

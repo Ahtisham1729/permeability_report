@@ -1,0 +1,74 @@
+
+\begin{tikzpicture}[
+    % Box styles
+    process/.style={rectangle, draw=black!70, fill=blue!10, thick, minimum width=3.5cm, minimum height=0.9cm, align=center, rounded corners=2pt},
+    data/.style={rectangle, draw=black!70, fill=green!15, thick, minimum width=3.5cm, minimum height=0.9cm, align=center, rounded corners=2pt},
+    decision/.style={rectangle, draw=black!70, fill=white, thick, minimum width=3.5cm, minimum height=1.2cm, align=center},
+    % Arrow and label styles
+    arr/.style={-{Stealth[length=6pt]}, thick},
+    dasharr/.style={-{Stealth[length=6pt]}, thick, dashed, red!70!black},
+    branchlabel/.style={font=\sffamily\small\bfseries, align=center, fill=white, inner sep=4pt},
+]
+
+%--------------------------------------------------
+% Dataset (shared top)
+%--------------------------------------------------
+\node[data] (dataset) at (0, 0) {Dataset};
+
+% Define x-coordinates for branches to keep them perfectly aligned
+\def\xleft{-4}
+\def\xright{4}
+
+%--------------------------------------------------
+% Left Branch (f-NN)
+%--------------------------------------------------
+\node[process] (fnn_tune) at (\xleft, -2.5) {f-NN Tuning\\(Optuna)};
+\node[decision] (fnn_hp) at (\xleft, -4.5) {Select best\\hyperparameters};
+\node[process] (fnn_train) at (\xleft, -6.5) {f-NN Training};
+\node[data] (fnn_model) at (\xleft, -8.5) {f-NN Model\\(checkpoint)};
+\node[process] (fnn_test) at (\xleft, -10.5) {f-NN Evaluation};
+\node[data] (fnn_metrics) at (\xleft, -12.5) {Performance\\Metrics};
+
+\draw[arr] (fnn_tune) -- (fnn_hp);
+\draw[arr] (fnn_hp) -- (fnn_train);
+\draw[arr] (fnn_train) -- (fnn_model);
+\draw[arr] (fnn_model) -- (fnn_test);
+\draw[arr] (fnn_test) -- (fnn_metrics);
+
+%--------------------------------------------------
+% Right Branch (i-NN)
+%--------------------------------------------------
+\node[process] (inn_tune) at (\xright, -2.5) {i-NN Tuning\\(Optuna)};
+\node[decision] (inn_hp) at (\xright, -4.5) {Select best\\hyperparameters};
+\node[process] (inn_train) at (\xright, -6.5) {i-NN Training};
+\node[data] (inn_model) at (\xright, -8.5) {i-NN Model\\(checkpoint)};
+\node[process] (inn_test) at (\xright, -10.5) {i-NN Evaluation};
+\node[data] (inn_metrics) at (\xright, -12.5) {Performance\\Metrics};
+
+\draw[arr] (inn_tune) -- (inn_hp);
+\draw[arr] (inn_hp) -- (inn_train);
+\draw[arr] (inn_train) -- (inn_model);
+\draw[arr] (inn_model) -- (inn_test);
+\draw[arr] (inn_test) -- (inn_metrics);
+
+%--------------------------------------------------
+% Top Routing & Labels
+%--------------------------------------------------
+% Draw horizontal split below dataset
+\draw[thick] (dataset.south) -- (0, -0.8);
+\draw[thick] (\xleft, -0.8) -- (\xright, -0.8);
+
+% Draw arrows down to branches with inline text labels
+\draw[arr] (\xleft, -0.8) -- node[branchlabel] {f-NN Branch} (fnn_tune.north);
+\draw[arr] (\xright, -0.8) -- node[branchlabel] {i-NN Branch} (inn_tune.north);
+
+% Central gray text
+% \node[font=\sffamily\footnotesize, gray, align=center] at (0, -1.6) {same splits\\\& scalers};
+
+%--------------------------------------------------
+% Frozen f-NN connection (dashed red)
+%--------------------------------------------------
+% Using a white fill on the node to cleanly break the dashed line
+\draw[dasharr] (fnn_model.east) -- node[fill=white, font=\sffamily\footnotesize, text=red!70!black, inner sep=2pt] {frozen f-NN} (inn_train.west);
+
+\end{tikzpicture}

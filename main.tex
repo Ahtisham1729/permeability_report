@@ -1,0 +1,2287 @@
+\makeatletter
+\def\input@path{{tubaf/}}
+\makeatother
+\documentclass[approved=false,listof=totoc]{tubaf-thesis}
+% \usepackage[sans]{tubaf-fonts}  % Disabled to use Computer Modern
+\usepackage{csquotes}
+\usepackage[english]{babel}
+\usepackage{scrlayer-scrpage}
+\usepackage{graphicx}
+\usepackage{blindtext}
+\usepackage{tabularray}
+\UseTblrLibrary{booktabs}
+\usepackage{caption}
+\usepackage{subcaption}
+% \captionsetup{labelsep=colon}
+% Load hyperref last to avoid conflicts
+\usepackage{amsmath}
+\usepackage[breaklinks=true]{hyperref}
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  urlcolor=blue,
+  citecolor=blue,
+  pdfborderstyle={/S/U/W 0},
+}
+\usepackage{tikz}
+\usetikzlibrary{calc,arrows.meta, positioning}
+\definecolor{OIskyblue}{RGB}{86,180,233}
+\definecolor{OIvermillion}{RGB}{213,94,0}
+
+\usepackage{float}
+% Fix overfull hboxes in TOC and text
+\usepackage{microtype}
+\setlength{\emergencystretch}{3em}
+
+\usepackage{etoolbox}
+\patchcmd{\chapter}{\thispagestyle{plain}}{\thispagestyle{headings}}{}{}
+
+\usepackage[style=numeric, backend=biber, sorting=none]{biblatex}
+\addbibresource{refs.bib}
+
+% Document
+\begin{document}
+\subject{Personal Programming Project}
+
+\title{Inverse Design of Microstructures for Target Permeability using
+Deep Learning}
+\subtitle{}
+
+\author{
+Ahtisham Khan\\[4pt]
+\vspace{0.2cm}
+\small Matriculation Number: 70559
+}
+
+\date{\today}
+\publishers{TU Bergakademie Freiberg}
+
+\supervisors{Prof.\ Dr.-Ing.\ habil.\ Bernhard Eidel \and Msc.\ Aagashram Neelakandan}
+
+\examiners{Dr.-Ing.\ Arun Prakash \and Dr.-Ing.\ Stefan Pr\"{u}ger}
+\course{Computational Material Science}
+
+\clearpairofpagestyles
+\cfoot[\pagemark]{\pagemark} % This ensures ONLY the page number is there
+\pagestyle{scrheadings}
+
+\maketitle
+
+\tableofcontents
+\clearpage
+
+% Since this is a custom chapter, you still need the manual TOC line for this one:
+\chapter*{List of Symbols and Abbreviations}
+\addcontentsline{toc}{chapter}{List of Symbols and Abbreviations}
+...
+\clearpage
+
+% NO manual TOC line needed here anymore!
+\listoffigures
+\clearpage
+
+% NO manual TOC line needed here anymore!
+\listoftables
+\clearpage
+% ============================================================
+\clearpage
+\addcontentsline{toc}{chapter}{Abstract}
+\vspace*{1cm}
+\begin{center}
+{\Large\bfseries Abstract}
+\end{center}
+\vspace{0.5cm}
+% ============================================================
+Designing porous microstructures with specific transport properties is a challenging task, as traditional approaches require evaluating many candidate geometries individually. This work develops an inverse design pipeline that predicts the microstructure parameters needed to achieve a desired permeability tensor.
+ 
+Permeability tensors are computed using Lattice Boltzmann Method simulations on voxelised microstructures. Two neural networks form the core of the approach: a forward network that predicts permeability from microstructure parameters, and an inverse network that recovers parameters from a target permeability. The forward network regularises the inverse network training to handle the non-uniqueness of the inverse problem.
+ 
+The framework is verified through benchmarking against known reference solutions and physical consistency checks.
+ 
+\vspace{0.5cm}
+\noindent\textbf{Keywords:} Lattice Boltzmann Method, Permeability, Neural Networks, Inverse Design
+
+
+% ============================================================
+
+\chapter{Introduction}
+\label{ch:introduction}
+The font size is \the\font\ at \the\fontdimen6\font
+The effective physical properties of porous materials, such as permeability,
+stiffness, and diffusivity, are governed by their underlying three-dimensional
+microstructure~\cite{torquato2002random}. Designing microstructures to achieve
+specific target properties is therefore a central challenge in materials science
+and engineering. Various approaches exist to generate parameterised porous
+microstructures. One prominent class are spinodoid topologies, introduced by
+Kumar et al.~\cite{kumar2020spinodoid}, which approximate structures formed
+during spinodal decomposition using Gaussian random fields with a
+low-dimensional parametrization~\cite{kumar2020spinodoid, zheng2021topology}.
+A different approach was proposed by Song~\cite{song2021curvatubes}, who
+developed \textit{curvatubes}, a curvature functional-based method that
+generates tubular and membranous shape textures by optimising a generalised
+Helfrich energy. This method offers a rich set of porous morphologies
+controlled by a set of curvature parameters. Building on Song's framework,
+Kolugoori~\cite{Kolugoori2025} adapted the curvatubes algorithm
+to generate microstructures for elastic stiffness calculations. The
+microstructure dataset used in the present work was generated
+by~Kolugoori~\cite{Kolugoori2025} and is repurposed here for
+permeability prediction.
+ 
+Once a microstructure is generated, its effective permeability can be computed through pore-scale fluid flow simulations. The Lattice Boltzmann Method (LBM) is widely used for this purpose, as it naturally handles complex pore geometries on voxelised domains and scales well on GPU hardware~\cite{succi2018lattice, takbiri2022deep}. However, running LBM simulations at high resolution (e.g.\ $128^3$ or $256^3$ voxels) across thousands of microstructures is computationally expensive, even on modern HPC clusters. This cost becomes a bottleneck when the goal is not just to evaluate individual designs but to explore the full design space or to solve inverse problems.
+ 
+To address this, machine learning surrogate models have been developed to replace expensive numerical simulations with fast, approximate predictions. Neural networks trained on simulation data can learn the mapping from microstructure parameters (or images/) to effective properties such as permeability or stiffness~\cite{eidel2023cnn, roding2022spinodoid, liu2024permeability}. These surrogates reduce inference time from minutes or hours to milliseconds, enabling rapid property evaluation across large parameter spaces.
+ 
+The ultimate goal, however, is often the inverse problem: given a desired target permeability, find the microstructure parameters that produce it. This inverse design problem is challenging because the mapping from properties back to parameters is generally non-unique and ill-posed~\cite{roding2022spinodoid, otto2025inverse}. Recent works have tackled this using various approaches, including Bayesian optimisation~\cite{dingeldein2025bayesian}, combined with neural networks~\cite{li2025bone}, and direct inverse neural networks trained with forward-model regularisation~\cite{kumar2020spinodoid}. The present work follows this last strategy, building a forward neural network surrogate for LBM-based permeability prediction and coupling it with an inverse neural network for parameter recovery.
+
+% ============================================================
+\chapter{Theory}
+% ============================================================
+
+\section{Microstructure Generation}
+\label{sec:theory_microstructure}
+
+The microstructures used in this work are generated using
+\textit{curvatubes}~\cite{song2021curvatubes}, a curvature
+functional-based method for producing porous shape textures. The
+approach models microstructures as surfaces that minimise a curvature
+energy functional of the form:
+\begin{equation}
+    F(\mathcal{S}) = \int_{\mathcal{S}} p(\kappa_1, \kappa_2) \, dA,
+    \label{eq:curvature_energy}
+\end{equation}
+where $\kappa_1$ and $\kappa_2$ are the principal curvatures of the
+surface $\mathcal{S}$, and $p(\kappa_1, \kappa_2)$ is a second-degree
+polynomial in the curvatures. The shape of the resulting microstructure
+is controlled by the six coefficients of this polynomial together with
+a mass-preserving parameter $m_0$, forming a 7-component vector of
+generation parameters $\boldsymbol{a}$. By varying these parameters,
+curvatubes can produce a wide range of topologies including tubular,
+spherical, and lamellar structures.
+
+Rather than solving evolution equations directly, the method introduces
+a scalar phase-field $u$ and a vector field
+$\boldsymbol{A}: \Omega \to \mathbb{R}^3$ such that
+$u = \nabla \cdot \boldsymbol{A} + m_0$. The energy is then minimised
+via gradient descent on $\boldsymbol{A}$ using automatic
+differentiation, which is equivalent to an $H^{-1}$ gradient flow on
+$u$~\cite{song2021curvatubes}. The final microstructure surface is
+extracted from the zero level set $\{u = 0\}$.
+
+In the adaptation used for this work~\cite{Kolugoori2025}, the
+generation parameters are extended to include a phase volume fraction
+$\rho \in (0, 1)$, yielding a complete 8-component parameter vector:
+\begin{equation}
+    \boldsymbol{\theta}
+    = (\boldsymbol{a},\, \rho)
+    \in \mathbb{R}^{8}.
+    \label{eq:param_vector}
+\end{equation}
+
+The microstructure datasets used in this work were generated and
+provided by Kolugoori~\cite{Kolugoori2025}, who originally used them
+for elastic stiffness calculations. A detailed description of the
+generation methodology and its implementation can be found therein.
+Mr.\ Kolugoori's contribution to this project was limited to this
+extent only. The present work repurposes these microstructures for
+permeability prediction using LBM simulations.
+
+\section{Flow in Porous Media}
+\label{sec:theory_flow}
+
+Porous media are materials that contain void spaces (pores) distributed
+throughout a solid matrix. These pores may be interconnected, allowing
+fluids to flow through the material. The ability of a porous medium to
+transmit fluid is quantified by its \textit{permeability}, a property
+that depends solely on the geometry of the pore
+space~\cite{bear1972dynamics}. Understanding and predicting permeability
+is essential in a wide range of applications, from groundwater hydrology
+and petroleum engineering to filtration, fuel cells, and the design of
+tissue engineering scaffolds~\cite{torquato2002random}.
+
+At the pore scale, the motion of an incompressible Newtonian fluid at
+low Reynolds numbers is governed by the Stokes equations. However,
+solving these equations over the full three-dimensional pore geometry is
+computationally expensive and impractical for most engineering
+applications. Instead, the macroscopic behaviour of fluid flow through
+porous media is described by Darcy's law, which relates the
+volume-averaged fluid velocity to the applied pressure gradient through
+the permeability of the medium.
+
+\subsection{Darcy's Law and the Permeability Tensor}
+\label{sec:darcy_law}
+
+Darcy's law was first established experimentally by Henry Darcy in 1856,
+based on experiments on water flow through sand
+beds~\cite{darcy1856fontaines}. For a homogeneous, isotropic porous
+medium with single-phase, steady-state, incompressible flow, the law
+relates the volumetric flux (also called the Darcy velocity or
+superficial velocity) to the pressure gradient:
+
+\begin{equation}
+    \boldsymbol{q} = -\frac{k}{\mu} \nabla p,
+    \label{eq:darcy_isotropic}
+\end{equation}
+
+where $\boldsymbol{q}$ is the Darcy velocity vector (units of
+m/s), $k$ is the intrinsic permeability of the medium (units of
+m\textsuperscript{2}), $\mu$ is the dynamic viscosity of the fluid
+(units of Pa$\cdot$s), and $\nabla p$ is the pressure gradient. It is
+important to note that the Darcy velocity $\boldsymbol{q}$ is not the
+actual fluid velocity within the pores. The two are related through the
+porosity $\phi$ by $\boldsymbol{v} = \boldsymbol{q} / \phi$, where
+$\boldsymbol{v}$ is the average pore velocity~\cite{bear1972dynamics}.
+
+Darcy's law is valid in the regime of slow, viscous flow where inertial
+effects are negligible. This corresponds to low Reynolds numbers
+(typically $\mathrm{Re} < 1$--$10$), where $\mathrm{Re}$ is defined
+using a characteristic pore length
+scale~\cite{bear1972dynamics, whitaker1986flow}.
+
+\subsubsection*{Extension to Anisotropic Media}
+
+Many porous materials, including the microstructures considered in this
+work, exhibit direction-dependent flow resistance. In such anisotropic
+media, the scalar permeability $k$ is replaced by a second-order
+permeability tensor $\boldsymbol{K}$, and Darcy's law
+generalises to~\cite{bear1972dynamics, scheidegger1960physics}:
+
+\begin{equation}
+    q_i = -\frac{1}{\mu} \sum_{j=1}^{3} K_{ij} \frac{\partial p}{\partial x_j},
+    \qquad i = 1, 2, 3,
+    \label{eq:darcy_anisotropic}
+\end{equation}
+
+or equivalently in compact tensor notation:
+
+\begin{equation}
+    \boldsymbol{q} = -\frac{1}{\mu} \boldsymbol{K} \nabla p.
+    \label{eq:darcy_tensor}
+\end{equation}
+
+The permeability tensor $\boldsymbol{K}$ is a symmetric,
+positive-definite $3 \times 3$ matrix:
+
+\begin{equation}
+    \boldsymbol{K} =
+    \begin{pmatrix}
+        K_{xx} & K_{xy} & K_{xz} \\
+        K_{xy} & K_{yy} & K_{yz} \\
+        K_{xz} & K_{yz} & K_{zz}
+    \end{pmatrix}.
+    \label{eq:perm_tensor}
+\end{equation}
+
+The symmetry ($K_{ij} = K_{ji}$) follows from the reciprocity of flow
+in porous media and has been established both theoretically, through
+volume averaging of the Stokes
+equations~\cite{whitaker1986flow}, and experimentally. The
+positive-definiteness ensures that fluid always flows in a direction
+that has a component along the applied pressure gradient, which is a
+physical requirement for passive
+media~\cite{bear1972dynamics}.
+
+The diagonal components $K_{xx}$, $K_{yy}$, and $K_{zz}$ represent the
+permeability along the three coordinate axes, while the off-diagonal
+components $K_{xy}$, $K_{xz}$, and $K_{yz}$ capture cross-directional
+coupling. For isotropic media, $\boldsymbol{K}$ reduces to $k
+\boldsymbol{I}$, where $\boldsymbol{I}$ is the identity matrix.
+
+Since $\boldsymbol{K}$ is symmetric, it can be diagonalised by a
+rotation to its principal axes, yielding three principal
+permeabilities $K_1$, $K_2$, $K_3$ along mutually orthogonal
+directions. In these principal coordinates, the tensor takes the simple
+form:
+
+\begin{equation}
+    \boldsymbol{K}_{\text{diag}} =
+    \begin{pmatrix}
+        K_1 & 0   & 0   \\
+        0   & K_2 & 0   \\
+        0   & 0   & K_3
+    \end{pmatrix}.
+    \label{eq:perm_principal}
+\end{equation}
+
+The degree of anisotropy can be characterised by the ratios between the
+principal permeabilities.
+
+\subsubsection*{Numerical Determination of the Permeability Tensor}
+
+In this work, the full $3 \times 3$ permeability tensor is determined
+numerically by performing three independent flow simulations on each
+microstructure. In each simulation, a body force (equivalent to a
+pressure gradient) is applied along one of the three coordinate
+directions ($x$, $y$, or $z$), while periodic boundary conditions are
+maintained in all directions. The resulting volume-averaged velocity
+field from each simulation provides one column of the permeability
+tensor via Equation~\eqref{eq:darcy_tensor}. Specifically, applying a
+unit forcing in the $j$-th direction and measuring the averaged velocity
+components $\langle q_i \rangle$ yields the $j$-th column of
+$\boldsymbol{K}$:
+
+\begin{equation}
+    K_{ij} = -\mu \frac{\langle q_i \rangle}{(\nabla p)_j}.
+    \label{eq:perm_extraction}
+\end{equation}
+
+The flow simulations are carried out using the Lattice Boltzmann Method,
+which is described in the following section.
+
+\section{Lattice Boltzmann Method}
+\label{sec:lbm}
+ 
+The Lattice Boltzmann Method (LBM) is a mesoscopic numerical approach for simulating fluid flow. Unlike conventional computational fluid dynamics (CFD) solvers that directly discretise the Navier--Stokes equations, LBM operates at a kinetic level. It tracks the evolution of particle distribution functions on a regular lattice, and the macroscopic quantities (density, velocity, pressure) emerge from statistical moments of these distributions~\cite{chen1998lattice}. For a comprehensive treatment of the method, the reader is referred to Kr\"uger et al.~\cite{kruger2017lattice}, which serves as the primary reference for this section.
+ 
+LBM has gained significant popularity for porous media flow simulations due to several practical advantages. Its algorithm is inherently local, meaning each lattice node can be updated independently, which makes it highly suitable for parallel computation on GPUs. Complex geometries, such as the intricate pore spaces of microstructures, are handled naturally through simple bounce-back rules at solid boundaries without the need for body-fitted meshes~\cite{aidun2010lattice}. These properties make LBM an attractive choice for computing permeability tensors of the curvatube microstructures considered in this work.
+ 
+% ============================================================================
+\subsection{LBM Fundamentals}
+\label{sec:lbm_fundamentals}
+ 
+The starting point of LBM is the discrete Boltzmann equation. Space is discretised onto a regular cubic lattice, and time advances in uniform steps $\Delta t$. At each lattice node $\mathbf{x}$, a set of particle distribution functions $f_i(\mathbf{x}, t)$ describes the probability of finding a particle moving with discrete velocity $\mathbf{c}_i$ at time $t$. The number of discrete velocities depends on the chosen lattice stencil. In three dimensions, the D3Q19 stencil is commonly used, which employs 19 velocity vectors: one zero velocity (rest population), six along the principal axes, and twelve along the face diagonals of the unit cube~\cite{qian1992lattice}.
+ 
+Each velocity direction $i$ is assigned a weight $w_i$ that ensures the equilibrium distribution reproduces the correct moments. For the D3Q19 lattice, these weights are $w_0 = 1/3$ for the rest population, $w_{1\text{--}6} = 1/18$ for the six axial directions, and $w_{7\text{--}18} = 1/36$ for the twelve diagonal directions~\cite{qian1992lattice}.
+
+\begin{figure}[htbp]
+    \centering
+    \input{d3q19_stencil}
+    \caption{The D3Q19 velocity stencil. The central node is connected to six neighbours along the principal axes and twelve neighbours along the face diagonals. {\color{blue} Make all fonts larger (image as well) such that they exhibit the size of the fonts used in the text!}}
+    \label{fig:d3q19_stencil}
+\end{figure}
+ 
+The LBM algorithm consists of two fundamental steps that are applied at every time step:
+ 
+\subsubsection{Collision}The distribution functions at each node are relaxed towards a local equilibrium:
+\begin{equation}
+    f_i^{\star}(\mathbf{x}, t) = f_i(\mathbf{x}, t) + \Omega_i(\mathbf{x}, t)
+    \label{eq:collision}
+\end{equation}
+where $\Omega_i$ is the collision operator, which drives the system towards thermodynamic equilibrium. The specific form of this operator defines different LBM variants (see Section~\ref{sec:trt}).
+ 
+\subsubsection{Streaming} The post-collision distributions are propagated to neighbouring nodes along their respective velocity directions:
+\begin{equation}
+    f_i(\mathbf{x} + \mathbf{c}_i \Delta t, \, t + \Delta t) = f_i^{\star}(\mathbf{x}, t)
+    \label{eq:streaming}
+\end{equation}
+ 
+This streaming step is exact, meaning no numerical diffusion is introduced during propagation. This is a distinctive advantage of LBM over many conventional finite-difference or finite-volume schemes~\cite{chen1998lattice}.
+ 
+The local equilibrium distribution function $f_i^{\text{eq}}$ is derived from a low-Mach-number expansion of the Maxwell--Boltzmann distribution and takes the form~\cite{qian1992lattice}:
+\begin{equation}
+    f_i^{\text{eq}}(\rho, \mathbf{u}) = w_i \rho \left[ 1 + \frac{\mathbf{c}_i \cdot \mathbf{u}}{c_s^2} + \frac{(\mathbf{c}_i \cdot \mathbf{u})^2}{2 c_s^4} - \frac{\mathbf{u} \cdot \mathbf{u}}{2 c_s^2} \right]
+    \label{eq:feq}
+\end{equation}
+where $\rho$ is the fluid density, $\mathbf{u}$ is the macroscopic velocity, and $c_s = 1/\sqrt{3}$ is the lattice speed of sound (in lattice units).
+ 
+The macroscopic fluid quantities are recovered as moments of the distribution functions:
+\begin{equation}
+    \rho = \sum_i f_i, \qquad \rho \mathbf{u} = \sum_i f_i \, \mathbf{c}_i
+    \label{eq:moments}
+\end{equation}
+
+ 
+% ============================================================================
+\subsection{TRT Collision Operator}
+\label{sec:trt}
+ 
+The simplest and most widely used collision operator is the single-relaxation-time (SRT) model, also known as the Bhatnagar--Gross--Krook (BGK) operator~\cite{qian1992lattice}. In the SRT model, all non-equilibrium components of the distribution function relax towards equilibrium at the same rate, controlled by a single relaxation time $\tau$. While easy to implement, the SRT model has known limitations: it can produce viscosity-dependent numerical errors at solid boundaries implemented via the bounce-back scheme, leading to inaccurate wall positions and potentially unstable simulations, particularly at high viscosity values~\cite{ginzburg2008trt}.
+ 
+At the other end of the spectrum, the multiple-relaxation-time (MRT) model relaxes each moment independently, offering improved stability and accuracy. However, MRT introduces additional free parameters that require careful tuning through asymptotic analysis, increasing the implementation complexity~\cite{dhumieres2002mrt}.
+ 
+The two-relaxation-time (TRT) collision operator, developed by Ginzburg and colleagues~\cite{ginzburg2008trt}, offers a practical middle ground. It retains much of the simplicity of the SRT model while providing the key stability and accuracy benefits of MRT. The central idea is to decompose each distribution function into symmetric and antisymmetric components with respect to the lattice velocity directions:
+\begin{equation}
+    f_i^{+} = \frac{1}{2}(f_i + f_{\bar{i}}), \qquad f_i^{-} = \frac{1}{2}(f_i - f_{\bar{i}})
+    \label{eq:trt_decomposition}
+\end{equation}
+where $\bar{i}$ denotes the direction opposite to $i$ (i.e., $\mathbf{c}_{\bar{i}} = -\mathbf{c}_i$). The equilibrium distribution is decomposed analogously into $f_i^{\text{eq},+}$ and $f_i^{\text{eq},-}$.
+ 
+The TRT collision operator then relaxes these two components at different rates:
+\begin{equation}
+    \Omega_i = -\frac{1}{\tau^{+}} \left( f_i^{+} - f_i^{\text{eq},+} \right) - \frac{1}{\tau^{-}} \left( f_i^{-} - f_i^{\text{eq},-} \right)
+    \label{eq:trt_collision}
+\end{equation}
+ 
+Here, $\tau^{+}$ is the symmetric relaxation time, which is directly related to the kinematic viscosity of the fluid:
+\begin{equation}
+    \nu = c_s^2 \left( \tau^{+} - \frac{1}{2} \right) \Delta t
+    \label{eq:viscosity}
+\end{equation}
+ 
+The antisymmetric relaxation time $\tau^{-}$ is a free parameter that does not affect the physical viscosity. Instead, it controls the numerical properties of the scheme. The product of the two relaxation rates defines the so-called magic parameter:
+\begin{equation}
+    \Lambda = \left( \tau^{+} - \frac{1}{2} \right) \left( \tau^{-} - \frac{1}{2} \right)
+    \label{eq:magic_parameter}
+\end{equation}
+ 
+The value of $\Lambda$ governs the position of bounce-back walls and the magnitude of viscosity-dependent numerical errors. The choice $\Lambda = 1/4$ has special significance: it ensures that the bounce-back boundary condition places the no-slip wall exactly halfway between a fluid and a solid node, and it makes the steady-state solution independent of the viscosity~\cite{ginzburg2008trt}. Other values of $\Lambda$ can cancel higher-order spatial errors or maximise numerical stability. In practice, $\Lambda$ is not set directly. Instead, $\tau^{+}$ is determined by the desired kinematic viscosity via Eq.~\eqref{eq:viscosity}, and $\tau^{-}$ is chosen such that the resulting product yields the target value of $\Lambda$. In this work, the relaxation times are selected following the recommendation of Khirevich et al.~\cite{khirevich2015trt} for porous media applications, yielding $\Lambda = 1/4$.
+ 
+ 
+% ============================================================================
+\subsection{Boundary Conditions}
+\label{sec:boundary_conditions}
+ 
+To compute the permeability tensor, a pressure gradient must be imposed across the microstructure. In LBM, this can be achieved either by applying inlet/outlet pressure boundary conditions (e.g., Zou--He scheme) or by using periodic boundaries combined with a uniform body force. The latter approach is adopted in this work because it avoids compressibility artefacts that arise from pressure-driven setups and because it naturally suits the periodic nature of spinodoid microstructures~\cite{kruger2017lattice}.
+ 
+With periodic boundary conditions, any distribution function that streams out of the domain on one side re-enters from the opposite side:
+\begin{equation}
+    f_i(\mathbf{x}_{\text{exit}} + \mathbf{c}_i \Delta t, \, t + \Delta t) = f_i^{\star}(\mathbf{x}_{\text{entry}}, t)
+    \label{eq:periodic}
+\end{equation}
+where $\mathbf{x}_{\text{exit}}$ and $\mathbf{x}_{\text{entry}}$ are corresponding nodes on opposite domain faces. This effectively simulates an infinite repetition of the computational domain in all three spatial directions.
+ 
+Since there is no pressure drop across a periodic domain, the flow is driven instead by a uniform body force $\mathbf{F}$, which acts as an equivalent pressure gradient. The body force is incorporated into the LBM using the forcing scheme of Guo et al.~\cite{guo2002forcing}, which correctly accounts for discrete lattice effects. The forcing term modifies the collision step as:
+\begin{equation}
+    F_i = \left(1 - \frac{1}{2\tau^{+}}\right) w_i \left[ \frac{\mathbf{c}_i - \mathbf{u}}{c_s^2} + \frac{(\mathbf{c}_i \cdot \mathbf{u})\, \mathbf{c}_i}{c_s^4} \right] \cdot \mathbf{F}
+    \label{eq:guo_forcing}
+\end{equation}
+ 
+The macroscopic velocity is then computed with a half-force correction to ensure second-order temporal accuracy~\cite{guo2002forcing}:
+\begin{equation}
+    \rho \mathbf{u} = \sum_i f_i \, \mathbf{c}_i + \frac{\mathbf{F}}{2} \Delta t
+    \label{eq:velocity_correction}
+\end{equation}
+ 
+This combination of periodic boundaries and body forcing has two important advantages for permeability computation. First, it eliminates inlet/outlet boundary effects that can bias the measured flow field, which is particularly relevant for small computational domains. Second, the body force acts as a direct analogue of the macroscopic pressure gradient $\nabla p$ in Darcy's law. By applying the force in each of the three coordinate directions independently and measuring the resulting steady-state velocity fields, the full $3 \times 3$ permeability tensor $\mathbf{K}$ can be extracted from the generalised Darcy relation:
+\begin{equation}
+    \langle u_j \rangle = -\frac{K_{ji}}{\mu} \, F_i
+    \label{eq:darcy_tensor}
+\end{equation}
+where $\langle u_j \rangle$ is the volume-averaged velocity component in the $j$-direction, $\mu$ is the dynamic viscosity, and $F_i$ is the applied body force in the $i$-direction.
+
+% ============================================================================
+\section{Morphology Descriptors}
+\label{sec:morphology}
+ 
+Beyond the permeability tensor itself, several morphological descriptors of the pore space provide valuable insight into the transport behaviour of a microstructure. These descriptors serve a dual purpose in this work: they help interpret the physical characteristics of the spinodoid microstructures, and they are used as additional input features for the forward neural network to improve permeability prediction. The morphological quantities considered here are porosity, specific surface area, and tortuosity. The computational procedures used to extract these quantities from the voxelised microstructures are described in Section~\ref{sec:methodology_morphology}.
+ 
+ 
+% ============================================================================
+\subsection{Porosity and Specific Surface Area}
+\label{sec:porosity_ssa}
+ 
+Porosity $\varepsilon$ is the most fundamental descriptor of a porous medium. It is defined as the ratio of the pore (void) volume $V_{\text{pore}}$ to the total volume $V_{\text{total}}$ of the domain~\cite{bear1972dynamics}:
+\begin{equation}
+    \varepsilon = \frac{V_{\text{pore}}}{V_{\text{total}}}
+    \label{eq:porosity}
+\end{equation}
+ 
+Porosity directly controls the volume available for fluid flow: a structure with zero porosity is impermeable, while higher porosity generally allows greater flow rates. However, the relationship between porosity and permeability is not straightforward, as it is strongly mediated by pore connectivity and geometry.
+ 
+The specific surface area $S_V$ quantifies the amount of fluid--solid interface per unit volume of the domain. It is defined as~\cite{torquato2002random}:
+\begin{equation}
+    S_V = \frac{A_{\text{interface}}}{V_{\text{total}}}
+    \label{eq:ssa}
+\end{equation}
+where $A_{\text{interface}}$ is the total area of the pore--solid boundary. Specific surface area plays a central role in classical permeability models. The Kozeny--Carman equation, for instance, expresses the permeability of a granular medium as inversely proportional to $S_V^2$~\cite{carman1937fluid}:
+\begin{equation}
+    k = \frac{\varepsilon^3}{c_K \, S_V^2 \, T}
+    \label{eq:kozeny_carman}
+\end{equation}
+where $c_K$ is the Kozeny constant and $T$ is the tortuosity factor. While this equation is strictly valid only for simple granular packings, it illustrates why both porosity and specific surface area are important predictors of permeability. A microstructure with high specific surface area, for a given porosity, has finer pore channels that impose greater viscous resistance on the flow, thereby reducing permeability.
+ 
+ 
+% ============================================================================
+\subsection{Tortuosity}
+\label{sec:tortuosity}
+ 
+Tortuosity characterises how much the flow paths through a porous medium deviate from straight lines. It is a dimensionless quantity, always greater than or equal to one, where a value of one corresponds to perfectly straight channels. Various definitions of tortuosity exist in the literature, depending on whether a geometric, hydraulic, electrical, or diffusive perspective is adopted~\cite{ghanbarian2013tortuosity}.
+ 
+The geometric tortuosity $\tau_g$ is defined purely from the pore geometry as the ratio of the average path length $\langle L_g \rangle$ through the pore space to the straight-line distance $L_0$ across the domain~\cite{clennell1997tortuosity}:
+\begin{equation}
+    \tau_g = \frac{\langle L_g \rangle}{L_0}
+    \label{eq:tortuosity}
+\end{equation}
+ 
+This definition treats tortuosity as an intrinsic structural property of the medium, independent of the specific transport process. Because it depends only on the pore geometry, geometric tortuosity can be computed directly from the microstructure image without requiring a flow simulation.
+ 
+In contrast, the hydraulic tortuosity $\tau_h$ accounts for the actual flow field and is defined as the ratio of the flux-weighted average streamline length to the straight-line distance~\cite{duda2011tortuosity}. It can be expressed in terms of the velocity field as:
+\begin{equation}
+    \tau_h = \frac{\langle |\mathbf{u}| \rangle}{\langle u_{\parallel} \rangle}
+    \label{eq:tortuosity_hydraulic}
+\end{equation}
+where $\langle |\mathbf{u}| \rangle$ is the volume-averaged velocity magnitude over the pore space and $\langle u_{\parallel} \rangle$ is the volume-averaged velocity component in the macroscopic flow direction. This ratio equals one for perfectly straight flow and increases as streamlines become more tortuous.
+ 
+Both definitions satisfy $\tau \geq 1$, but they are not interchangeable. Geometric tortuosity tends to underestimate the hydraulic tortuosity because shortest geometric paths can cross streamlines and take shortcuts that the fluid cannot follow~\cite{ghanbarian2013tortuosity}.
+ 
+Tortuosity enters classical permeability models through the Kozeny--Carman equation (Eq.~\eqref{eq:kozeny_carman}), where higher tortuosity reduces permeability by increasing the effective path length over which viscous dissipation occurs. Together with porosity and specific surface area, it forms a compact set of morphological descriptors that capture the key geometric factors governing flow resistance in porous media.
+
+% ============================================================================
+% Section 2.5: Neural Networks
+% Theory content for PPP report
+% ============================================================================
+
+% ============================================================================
+% Section 2.5: Neural Networks
+% Theory content for PPP report
+% ============================================================================
+
+\section{Neural Networks}
+\label{sec:neural_networks}
+
+Artificial neural networks learn to approximate nonlinear relationships between inputs and outputs directly from data. The type used in this work is the multilayer perceptron (MLP), a feedforward network consisting of an input layer, one or more hidden layers, and an output layer. Each neuron computes~\cite{goodfellow2016deep}:
+\begin{equation}
+    z = \sigma\!\left(\sum_{j} w_j \, x_j + b\right)
+    \label{eq:neuron}
+\end{equation}
+where $x_j$ are the inputs, $w_j$ are learnable weights, $b$ is a bias, and $\sigma$ is a nonlinear activation function (e.g., $\text{ReLU}(x) = \max(0, x)$).
+
+The universal approximation theorem guarantees that an MLP with a single hidden layer of sufficient width can approximate any continuous function to arbitrary accuracy~\cite{hornik1989universal}. In practice, deeper networks are preferred as they learn hierarchical representations more efficiently.
+
+An MLP is trained by minimising a loss function via gradient-based optimisation. For regression, the mean squared error is standard:
+\begin{equation}
+    \mathcal{L}_{\text{MSE}} = \frac{1}{N} \sum_{n=1}^{N} \left( \hat{y}_n - y_n \right)^2
+    \label{eq:mse}
+\end{equation}
+
+
+% ============================================================================
+\subsection{Dual Network Architecture}
+\label{sec:dual_architecture}
+
+This work uses two complementary networks. The forward model (f-NN) maps microstructure parameters to permeability, which is a well-posed regression problem. The inverse model (i-NN) does the reverse: given a target permeability, it predicts the microstructure parameters.
+
+The inverse problem is ill-posed because multiple microstructure configurations can yield the same permeability. To handle this, the i-NN is coupled to the pre-trained, frozen f-NN. The predicted parameters are passed through the f-NN to reconstruct the permeability. The i-NN is then trained to minimize both the error in the predicted parameters and the error in the reconstructed permeability. The latter, known as the forward consistency loss, is the key: it ensures that even if the predicted parameters differ from the training data, they still produce a permeability close to the target. The frozen f-NN thus acts as a learned physics constraint.
+% ============================================================
+% ============================================================
+
+% ============================================================================
+% Chapter: Codes Available
+% ============================================================================
+ 
+\chapter{Codes Available}
+\label{ch:codes}
+ 
+This chapter provides an overview of the main software components developed or adapted for this work.
+ 
+\section{LBM Solver}
+\label{sec:code-lbm}
+ 
+The LBM simulation code used in this work builds upon an existing waLBerla/lbmpy implementation by Schr\"{o}der~\cite{schroeder2024}, originally developed for estimating the permeability of porous media using Fourier Neural Operators. The original code uses velocity and pressure boundary conditions and computes permeability from the resulting pressure drop across the domain.
+ 
+Several modifications were made to suit the requirements of this work. The boundary conditions were changed to fully periodic with an external body force via the Guo forcing scheme~\cite{guo2002forcing}, as this setup is needed to compute the full $3 \times 3$ permeability tensor through three independent simulations along each coordinate axis. Permeability is instead obtained from the volume-averaged velocity response using Darcy's law. Further additions include a convergence criterion, batch processing for SLURM array jobs, automated CSV output of the permeability tensor.
+
+\vspace{0.5em}
+\url{https://github.com/NuxNux7/Permeability-from-FNO}.
+ 
+ 
+\section{Microstructure Generator}
+\label{sec:code-microstructure}
+ 
+The curvatubes microstructure datasets used in this work were generated and provided by Kolugoori~\cite{Kolugoori2025}. Two datasets were produced at resolutions of $128^3$ and $256^3$ voxel grids. Further details on the dataset composition and parameter distributions are provided in Section~\ref{sec:methodology_microstructure}.
+ 
+ 
+ 
+% ============================================================================
+% Chapter: Libraries Used
+% ============================================================================
+ 
+\chapter{Libraries Used}
+\label{ch:libraries}
+ 
+This chapter lists the main software libraries and frameworks used throughout the project.
+ 
+\section{PyTorch}
+\label{sec:lib-pytorch}
+ 
+\texttt{PyTorch 2.8.0}~\cite{paszke2019pytorch}, an open-source library, is used for training neural networks. The following modules are used,
+ 
+\begin{itemize}
+    \item \texttt{nn.Sequential}: A container that allows for stacking layers in.
+    \item \textbf{Layers} (\texttt{nn.Linear}): Used to create a standard fully-connected network layer.
+    \item \textbf{Activation Functions} (\texttt{nn.GELU, etc.}): These functions introduce non-linearity into the model.
+    \item \texttt{torch.autograd}: used for gradient calculation.
+    \item \texttt{torch.optim}: This module contains various optimisation algorithms. The optimiser \texttt{optim.AdamW} is used in this work. It handles the automatic differentiation required for backpropagation during training and includes weight decay regularisation for improved generalisation.
+    \item \texttt{torch.optim.lr\_scheduler}: The \texttt{ReduceLROnPlateau} scheduler was used to dynamically reduce the learning rate when the validation loss stopped improving.
+\end{itemize}
+ 
+\texttt{TensorDataset} and \texttt{DataLoader} classes were utilised for data batching and management.
+ 
+ 
+\section{Optuna}
+\label{sec:lib-optuna}
+ 
+Optuna~\cite{akiba2019optuna} was used for hyperparameter optimisation of the forward surrogate model. It implements the Tree-structured Parzen Estimator (TPE) algorithm, which efficiently samples the hyperparameter space by modelling promising and non-promising regions separately. The search space included the number of hidden layers, layer widths, learning rate, weight decay, dropout rate, and batch size. Optuna's pruning mechanism (using median pruning) allowed early termination of poorly performing trials, significantly reducing the total optimisation time.
+ 
+ 
+\section{Scikit-learn}
+\label{sec:lib-sklearn}
+ 
+Scikit-learn~\cite{vanderwalt2014scikit} was used for data preprocessing and evaluation tasks. Specifically, the \texttt{StandardScaler} was applied for feature normalisation, and \texttt{train\_test\_split} was used to create reproducible training, validation, and test partitions. Evaluation metrics such as $R^2$ score and mean squared error were computed using scikit-learn's \texttt{metrics} module.
+ 
+ 
+\section{waLBerla / lbmpy}
+\label{sec:lib-walberla}
+ 
+waLBerla~\cite{walberla2021} is a massively parallel framework for lattice Boltzmann simulations, and lbmpy is its Python-based code generation front-end. Together, they allow the user to define LBM schemes symbolically in Python and generate optimized C/CUDA code for execution. In this work, lbmpy was used to set up the D3Q19 stencil with a TRT collision operator, define the Guo body force scheme, and generate GPUs kernels for the NVIDIA H100 GPUs on the Capella cluster. The symbolic code generation approach enables rapid prototyping while maintaining near-peak computational performance.
+ 
+ 
+\section{Data Handling and Visualisation}
+\label{sec:lib-data}
+ 
+Several standard Python libraries were used for data handling and visualisation throughout the project. NumPy and Pandas were used for array operations and tabular data management, respectively. HDF5 files containing the voxelised microstructure geometries were read using h5py. Matplotlib served as the primary plotting library for all figures, including permeability distributions, training curves, parity plots, and tensor component comparisons.
+
+% ============================================================
+\chapter{Methodology and Implementation}
+\label{ch:methodology}
+ 
+This chapter describes the computational pipeline used to generate the training data and build the ML surrogate models. An overview of the complete workflow is shown in Figure~\ref{fig:pipeline}. The pipeline consists of four stages: microstructure dataset preparation (Section~\ref{sec:methodology_microstructure}), LBM permeability simulation (Section~\ref{sec:methodology_lbm}), morphological feature extraction (Section~\ref{sec:methodology_morphology}), and neural network training (Section~\ref{sec:methodology_fnn}). The upper half of Figure~\ref{fig:pipeline} shows the data generation pipeline, which produces the training dataset of approximately 15,000 microstructure-permeability pairs for each of the $128^3$ and $256^3$ resolutions. The lower half shows the two ML surrogates that learn from this data: the forward surrogate (f-NN) for permeability prediction and the inverse surrogate (i-NN) for microstructure parameter recovery.
+\begin{figure}[htbp]
+    \centering
+\includegraphics[width=\textwidth, trim=0 0 60 0, clip]{images/flowchart_7.pdf}
+    \caption{Overview of the data generation pipeline and ML surrogate architecture.}
+    \label{fig:pipeline}
+\end{figure}
+\section{Microstructure Generation}
+\label{sec:methodology_microstructure}
+The microstructure datasets used in this work were generated and provided by Kolugoori~\cite{Kolugoori2025} using the curvatubes method described in Section~\ref{sec:theory_microstructure}. Two datasets were produced at different voxel resolutions: $128^3$ containing 14,129 samples and $256^3$ containing 12,911 samples. Both datasets span a porosity range of 0.30 to 0.70 and cover a broad region of the 8-dimensional parameter space $\boldsymbol{\theta} = (\boldsymbol{a}, \rho)$ described in Section~\ref{sec:theory_microstructure}. Together, they provide approximately 27,000 microstructure samples for LBM simulation and subsequent ML training. Each microstructure is stored as a three-dimensional binary array in HDF5 format, where voxels are labelled as either solid or pore phase.
+ 
+The porosity distributions of both datasets are shown in Figure~\ref{fig:porosity_hist}. The $128^3$ dataset is roughly uniformly distributed across the porosity range, while the $256^3$ dataset has a slightly higher proportion of lower-porosity samples.
+ 
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/porosity_histogram_128.png}
+        \caption{$128^3$ resolution (14,129 samples).}
+        \label{fig:porosity_hist_128}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/porosity_histogram_256.png}
+        \caption{$256^3$ resolution (12,911 samples).}
+        \label{fig:porosity_hist_256}
+    \end{subfigure}
+    \caption{Porosity distribution of the microstructure datasets at both resolutions. {\color{blue} Make all fonts larger (text on the axes and numbers on the axes) such that they exhibit the size of the fonts used in the text! Please do it here and elsewhere, always, as a standard. Thanks, BE.}}
+    \label{fig:porosity_hist}
+\end{figure}
+ 
+The two resolutions serve complementary purposes. Importantly, the two datasets do not contain the same microstructures at different resolutions. Each dataset was generated independently by random sampling within the given parameter bounds, so the specific microstructure geometries differ between the two sets. The $128^3$ dataset is computationally cheaper to simulate and provides a larger sample count for initial model development and hyperparameter tuning. The $256^3$ dataset offers higher spatial fidelity, resolving finer pore features and producing more accurate permeability values.
+
+\section{LBM Permeability Simulations}
+\label{sec:methodology_lbm}
+The permeability tensor for each microstructure was computed using GPU-accelerated LBM simulations implemented with the lbmpy library~\cite{bauer2021lbmpy}. This section describes the simulation configuration, the HPC workflow used to process the full dataset, and the post-processing steps to assemble the permeability tensor.
+ 
+\input{lbm_workflow_tikz}
+% ============================================================================
+\subsection{Simulation Setup}
+\label{sec:meth_lbm_setup}
+ 
+Each simulation used the D3Q19 lattice stencil with the TRT collision operator described in Section~\ref{sec:trt}. The kinematic viscosity was set to $\nu = 1/6$ in lattice units, giving a symmetric relaxation time of $\tau^{+} = 1.0$ via Eq.~\eqref{eq:viscosity}. The antisymmetric relaxation time was determined from the magic parameter $\Lambda = 3/16$, yielding $\tau^{-} = \Lambda / (\tau^{+} - 0.5) + 0.5 = 0.875$. This choice of $\Lambda$ ensures stable and accurate results for porous media flows, as discussed in Section~\ref{sec:trt}.
+ 
+Flow was driven by a uniform body force of magnitude $F = 10^{-5}$ in lattice units, incorporated using the Guo forcing scheme~\cite{guo2002forcing} described in Section~\ref{sec:boundary_conditions}. This force magnitude was chosen to keep the flow well within the Darcy (creeping flow) regime, where permeability is independent of the applied pressure gradient. Periodic boundary conditions were applied in all three directions, and solid voxels within the microstructure were treated as no-slip walls using the bounce-back scheme.
+ 
+To obtain the full $3 \times 3$ permeability tensor, three independent simulations were performed for each microstructure, with the body force applied along the $x$-, $y$-, and $z$-directions respectively (Figure~\ref{fig:lbm_workflow}). Each simulation was run in batches of 5,000 iterations, up to a maximum of 150,000 iterations. After each batch, convergence was assessed by computing the relative change in the velocity field over the fluid nodes:
+\begin{equation}
+    \epsilon = \frac{\sqrt{\sum_{\text{fluid}} |\mathbf{u}^{n} - \mathbf{u}^{n-1}|^2}}{\sqrt{\sum_{\text{fluid}} |\mathbf{u}^{n-1}|^2} + 10^{-16}}
+    \label{eq:convergence}
+\end{equation}
+The simulation was considered converged when $\epsilon < 10^{-6}$. Simulations that showed signs of divergence ($\epsilon > 10^{-2}$ after 50,000 iterations) or produced NaN/Inf values were terminated early and flagged as failed.
+ 
+GPU acceleration was handled internally by lbmpy through its pystencils code generation backend. The only configuration required was specifying the GPU target and a thread block size of $(128, 1, 1)$. All simulations used double-precision (float64) arithmetic.
+Table~\ref{tab:lbm_params} summarises the key simulation parameters.
+\begin{table}[htbp]
+    \centering
+    \begin{tabular}{ll}
+        \toprule
+        \textbf{Parameter} & \textbf{Value} \\
+        \midrule
+        Lattice stencil & D3Q19 \\
+        Collision operator & TRT \\
+        Kinematic viscosity $\nu$ & $1/6$ (lattice units) \\
+        Symmetric relaxation time $\tau^{+}$ & 1.0 \\
+        Antisymmetric relaxation time $\tau^{-}$ & 0.875 \\
+        Magic parameter $\Lambda$ & $3/16$ \\
+        Body force magnitude $F$ & $10^{-5}$ (lattice units) \\
+        Forcing scheme & Guo \\
+        Boundary conditions & Periodic (all directions) + bounce-back (solids) \\
+        Domain resolutions & $128^3$, $256^3$ \\
+        Convergence criterion & $\epsilon < 10^{-6}$ \\
+        Iteration batch size & 5,000 \\
+        Maximum iterations & 150,000 \\
+        Arithmetic precision & float64 \\
+        GPU block size & $(128, 1, 1)$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{LBM simulation parameters.}
+    \label{tab:lbm_params}
+\end{table}
+ 
+ 
+% ============================================================================
+\subsection{HPC Workflow}
+\label{sec:meth_lbm_hpc}
+ 
+The simulations were executed on the Capella GPU cluster operated by the Center for Information Services and High Performance Computing (ZIH) at TU Dresden~\cite{capella2024}. Capella comprises over 140 compute nodes, each equipped with four NVIDIA H100 GPUs and two AMD Genoa processors. The dataset was processed using SLURM array jobs, with up to 64 samples running in parallel across the cluster. Each array index mapped directly to a sample in the sorted list of input geometry files, so that each job processed exactly one microstructure on a single GPU. This one-sample-per-job design ensured that individual failures did not affect other samples and that GPU memory was fully released between samples via explicit cleanup and garbage collection.
+ 
+Each job loaded a single HDF5 geometry file, converted the voxel data to a binary solid/fluid mask, and ran the three directional simulations sequentially on one GPU. The results for each sample were saved to an individual CSV file, enabling straightforward restarts and parallel post-processing.
+ 
+ 
+% ============================================================================
+\subsection{Post-Processing and Tensor Assembly}
+\label{sec:meth_lbm_postprocess}
+ 
+After each directional simulation converged, the volume-averaged velocity components over the fluid phase were extracted. The permeability tensor was then assembled column by column using the Darcy relation introduced in Section~\ref{sec:boundary_conditions}. For a body force applied in direction $j$, the tensor components were computed as:
+\begin{equation}
+    K^{*}_{ij} = \frac{\langle u_i \rangle \, \nu}{F_j}
+    \label{eq:kstar}
+\end{equation}
+where $\langle u_i \rangle$ is the mean fluid velocity in direction $i$, $\nu$ is the kinematic viscosity, and $F_j$ is the applied body force magnitude. This yields the intrinsic permeability tensor $\mathbf{K}^{*}$, which was then scaled by the porosity to obtain the Darcy permeability:
+\begin{equation}
+    \mathbf{K} = \varepsilon \, \mathbf{K}^{*}
+    \label{eq:darcy_perm}
+\end{equation}
+ 
+As a basic consistency check, the symmetry error of each tensor was computed as:
+\begin{equation}
+    e_{\text{sym}} = \frac{\|\mathbf{K}^{*} - (\mathbf{K}^{*})^T\|}{\|\mathbf{K}^{*}\|}
+    \label{eq:symmetry_error}
+\end{equation}
+and the eigenvalues of both $\mathbf{K}^{*}$ and $\mathbf{K}$ were recorded to verify positive definiteness. Samples that failed to converge, diverged, or produced non-physical results were excluded from the final training dataset.
+
+% ============================================================================
+% Section 5.3: Morphology Calculation
+% Methodology and Implementation
+% ============================================================================
+
+\section{Morphology Calculation}
+\label{sec:methodology_morphology}
+
+For each microstructure in both the $128^3$ and $256^3$ datasets, three morphological descriptors were computed from the binary voxel grids: porosity $\varepsilon$, specific surface area $S_V$, and geometric tortuosity $\tau$. These quantities, defined in Section~\ref{sec:morphology}, serve as additional input features for the forward surrogate model. The extraction was implemented in Python using scikit-image~\cite{vanderwalt2014scikit} and SciPy~\cite{virtanen2020scipy}, and parallelised across CPU cores using Python's \texttt{ProcessPoolExecutor}.
+
+
+% ============================================================================
+\subsection{Feature Extraction Pipeline}
+\label{sec:meth_morphology_pipeline}
+
+Each HDF5 geometry file was loaded and converted to a binary pore mask, where pore voxels were assigned a value of 1 and solid voxels a value of 0. The original geometry files use a $\{-1, +1\}$ encoding (pore and solid respectively), which was converted during loading. Porosity was computed directly as the fraction of pore voxels in the domain.
+ 
+Specific surface area $S_V$ was computed using the marching cubes algorithm from scikit-image~\cite{vanderwalt2014scikit}, which fits a triangulated surface to the pore-solid interface and returns its total area. Dividing this surface area by the total domain volume gives $S_V$.
+ 
+The extraction was applied to all 14,129 samples at $128^3$ resolution and all 12,911 samples at $256^3$ resolution. Intermediate results were checkpointed every 500 files to allow resumption in case of interruption. The resulting features were stored alongside the corresponding microstructure parameters and permeability tensors in a combined CSV file for use in the ML training pipeline.
+
+
+% ============================================================================
+\subsection{Tortuosity Computation}
+\label{sec:meth_morphology_tortuosity}
+
+Geometric tortuosity was estimated independently along each of the three principal axes ($x$, $y$, $z$) to capture the directional anisotropy of the pore network. For each axis, the computation proceeded in two steps.
+
+First, a percolation check was performed using connected component labelling via SciPy's \texttt{label} function. The connected components of the pore phase were identified, and the labels present on the inlet face (first slice along the axis) were compared with those on the outlet face (last slice). A microstructure was considered percolating along a given axis if at least one connected component spanned both faces.
+
+Second, for percolating axes, the tortuosity was estimated using a chord-length method. For each line of voxels parallel to the flow axis, the pore segments were identified and their average length was computed. The geometric tortuosity along that axis was then approximated as the ratio of the straight-line domain length to the mean chord length. Values were constrained to $\tau \geq 1$ by definition.
+
+As a filtering criterion, microstructures that did not percolate in all three directions were excluded from the final dataset. This is physically necessary because a non-percolating pore network in any direction would produce zero flow velocity in the corresponding LBM simulation, making the permeability tensor singular and unsuitable for ML training. After this filtering step, the remaining samples formed the clean training dataset used in subsequent sections.
+
+% ============================================================================
+% Section 5.4: Forward Surrogate (f-NN)
+% Methodology and Implementation
+% ============================================================================
+
+\section{Forward Surrogate (f-NN)}
+\label{sec:methodology_fnn}
+
+The forward surrogate maps microstructure parameters and morphological features to the diagonal permeability tensor components. It replaces the expensive LBM simulation with a fast neural network evaluation, enabling rapid permeability estimation for new parameter configurations. The f-NN was implemented in PyTorch~\cite{paszke2019pytorch}.
+
+
+% ============================================================================
+\subsection{Architecture and Hyperparameter Search}
+\label{sec:meth_fnn_architecture}
+
+The f-NN takes 11 input features: the seven curvatubes generation parameters ($a_{20}$, $a_{11}$, $a_{02}$, $a_{10}$, $a_{01}$, $a_{00}$, $m$), porosity ($\varepsilon$), and directional geometric tortuosity ($\tau_x$, $\tau_y$, $\tau_z$). The outputs are the three diagonal permeability components ($K_{xx}$, $K_{yy}$, $K_{zz}$). The off-diagonal components ($K_{xy}$, $K_{xz}$, $K_{yz}$) were found to have near-zero correlation with the curvatubes generation parameters, making them inherently difficult to predict from the available input features. This observation is discussed in detail in Section~\ref{sec:dataset_analysis}.
+
+The architecture is a fully connected MLP with GELU activation functions and dropout after each hidden layer. GELU was chosen as the activation function for its smooth gradient properties. The final layer is a plain linear projection with no activation.
+
+Rather than manually selecting the architecture, a hyperparameter search was performed using the Optuna framework~\cite{akiba2019optuna}. The search space is summarised in Table~\ref{tab:fnn_search_space}. A monotonically decaying width schedule was enforced: the first hidden layer has a base number of neurons, and each subsequent layer is narrowed by multiplying the previous width by a decay factor (e.g., a base of 512 neurons with a decay of 0.8 produces layers of 512, 408, 328, \ldots). Widths are rounded to the nearest multiple of 8 with a minimum of 16 neurons.
+ 
+\begin{table}[htbp]
+    \centering
+    \begin{tabular}{ll}
+        \toprule
+        \textbf{Hyperparameter} & \textbf{Range} \\
+        \midrule
+        Number of hidden layers & 2 -- 6 \\
+        Neurons in first hidden layer & 64 -- 1024 (step 64) \\
+        Width decay factor & 0.6 -- 1.0 \\
+        Dropout rate & 0.0 -- 0.2 \\
+        Learning rate & $10^{-5}$ -- $5 \times 10^{-3}$ \\
+        Weight decay & $10^{-8}$ -- $10^{-3}$ \\
+        Batch size & \{64, 128, 256, 512\} \\
+        Scheduler factor & 0.3 -- 0.8 \\
+        Scheduler patience & 8 -- 25 (epochs) \\
+        \bottomrule
+    \end{tabular}
+    \caption{Optuna hyperparameter search space for the f-NN.}
+    \label{tab:fnn_search_space}
+\end{table}
+
+ach Optuna trial trained the model for up to 400 epochs with early stopping (patience of 60 epochs). Underperforming trials were pruned using a median pruner after a 10-trial startup phase. The objective function was the mean absolute error (MAE) on the validation set in model space (log$_{10}$ K). A total of 50 trials were run. The best hyperparameters selected for each dataset are shown in Table~\ref{tab:fnn_best_params}.
+ 
+\begin{table}[htbp]
+    \centering
+    \begin{tabular}{lcc}
+        \toprule
+        \textbf{Hyperparameter} & \textbf{$128^3$ dataset} & \textbf{$256^3$ dataset} \\
+        \midrule
+        Hidden layer widths & [192, 120, 80] & [768, 464, 280, 168, 104, 64] \\
+        Dropout rate & 0.033 & 0.025 \\
+        Learning rate & $3.83 \times 10^{-3}$ & $5.76 \times 10^{-4}$ \\
+        Weight decay & $1.00 \times 10^{-4}$ & $1.42 \times 10^{-6}$ \\
+        Batch size & 256 & 256 \\
+        Scheduler factor & 0.56 & 0.77 \\
+        Scheduler patience & 14 & 18 \\
+        \midrule
+        Best val MAE ($\log_{10}$ K) & 0.0677 & 0.0353 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Best f-NN hyperparameters selected by Optuna for each dataset resolution.}
+    \label{tab:fnn_best_params}
+\end{table}
+ 
+ 
+The $256^3$ dataset favoured a considerably deeper and wider architecture (6 layers, up to 768 neurons) compared to the $128^3$ dataset (3 layers, up to 192 neurons), along with a lower learning rate and weaker regularisation. The $256^3$ model also achieved a lower validation MAE, which can be attributed to the higher spatial fidelity of the underlying LBM simulations producing more accurate and consistent training labels. The resulting architectures for both datasets are visualised in Figure~\ref{fig:fnn_architecture_128} and Figure~\ref{fig:fnn_architecture_256}.
+\vspace{0.5cm}
+\begin{center}
+    \centering
+    \makebox[\textwidth]{%
+        \scalebox{0.85}{\input{f-nn_128_image}}%
+    }
+\captionof{figure}{Architecture of the forward surrogate (f-NN) for the $128^3$ dataset.}
+    \label{fig:fnn_architecture_128}
+\end{center}
+
+\begin{figure}[htbp]
+    \centering
+    \makebox[\textwidth]{%
+        \scalebox{0.85}{\input{f-nn_256_image}}%
+    }
+    \caption{Architecture of the forward surrogate (f-NN) for the $256^3$ dataset.}
+    \label{fig:fnn_architecture_256}
+\end{figure}
+
+
+% ============================================================================
+\subsection{Training Procedure}
+\label{sec:meth_fnn_training}
+
+The dataset was split into training (70\%), validation (20\%), and test (10\%) sets using stratified random sampling with a fixed seed for reproducibility. Both input features and targets were scaled to the range $[0, 1]$ using min-max normalisation. The scalers were fit on the training set only and applied to the validation and test sets to prevent data leakage.
+
+Since permeability values span several orders of magnitude, a $\log_{10}$ transformation was applied to the target values before scaling. This compresses the dynamic range and ensures that the loss function treats low-permeability and high-permeability samples with comparable importance. The transformation is inverted after prediction to recover physical permeability values.
+
+The model was trained using the AdamW optimiser with the learning rate and weight decay selected by Optuna. The loss function was the mean squared error (MSE) on the scaled $\log_{10}$ targets. Gradient clipping with a maximum norm of 1.0 was applied to prevent training instabilities. The learning rate was reduced on plateau using PyTorch's \texttt{ReduceLROnPlateau} scheduler, and training was terminated early if the validation loss did not improve for a configurable number of epochs (patience). The best model weights, as measured by validation loss, were restored after training.
+
+The training and validation loss curves for the f-NN are shown in Figures~\ref{fig:fnn-loss-128} and~\ref{fig:fnn-loss-256}. Both datasets show steady convergence with no significant gap between training and validation loss, confirming that the model is not overfitting. The corresponding learning rate schedules (Figures~\ref{fig:fnn-lr-128} and~\ref{fig:fnn-lr-256}) show the ReduceLROnPlateau scheduler progressively reducing the learning rate as the validation loss plateaus.
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{images/ml_results/128/training_history_loss.png}
+    \caption{f-NN training and validation loss for the $128^3$ dataset.}
+    \label{fig:fnn-loss-128}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{images/ml_results/128/training_history_lr.png}
+    \caption{f-NN learning rate schedule for the $128^3$ dataset.}
+    \label{fig:fnn-lr-128}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{images/ml_results/256/training_history_loss.png}
+    \caption{f-NN training and validation loss for the $256^3$ dataset.}
+    \label{fig:fnn-loss-256}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{images/ml_results/256/training_history_lr.png}
+    \caption{f-NN learning rate schedule for the $256^3$ dataset.}
+    \label{fig:fnn-lr-256}
+\end{figure}
+
+
+% ============================================================================
+% Section 5.5: Inverse Surrogate (i-NN)
+% Methodology and Implementation
+% ============================================================================
+
+% ============================================================================
+% Section 5.5: Inverse Surrogate (i-NN)
+% Methodology and Implementation
+% ============================================================================
+
+\section{Inverse Surrogate (i-NN)}
+\label{sec:meth_inn}
+
+The inverse surrogate predicts microstructure parameters from a target permeability. As discussed in Section~\ref{sec:dual_architecture}, this is an ill-posed problem because multiple parameter configurations can produce the same permeability. The i-NN addresses this by coupling its training to the pre-trained, frozen f-NN.
+
+
+% ============================================================================
+\subsection{Architecture and Hyperparameter Search}
+\label{sec:meth_inn_architecture}
+
+The i-NN takes the three scaled diagonal permeability components ($K_{xx}$, $K_{yy}$, $K_{zz}$) as input and predicts all 11 forward model features as output. Although all 11 features are predicted internally (necessary for the forward consistency check through the frozen f-NN), only the 8 design parameters ($a_{20}$, $a_{11}$, $a_{02}$, $a_{10}$, $a_{01}$, $a_{00}$, $m$, porosity) are used for microstructure generation. The architecture follows the same pattern as the f-NN (Linear, GELU activation, Dropout) with the addition of Layer Normalisation~\cite{ba2016layernorm} after each linear layer.
+
+The hyperparameter search used the same Optuna setup as the f-NN (TPE sampler, 50 trials, median pruner). The search space is summarised in Table~\ref{tab:inn_search_space}.
+
+\begin{table}[htbp]
+    \centering
+    \begin{tabular}{ll}
+        \toprule
+        \textbf{Hyperparameter} & \textbf{Range} \\
+        \midrule
+        Number of hidden layers & 3 -- 7 \\
+        Peak hidden width & 128 -- 1024 (step 64) \\
+        Width decay factor & 0.5 -- 1.0 \\
+        Dropout rate & 0.0 -- 0.3 \\
+        Learning rate & $10^{-5}$ -- $5 \times 10^{-3}$ \\
+        Weight decay & $10^{-8}$ -- $10^{-3}$ \\
+        Batch size & \{64, 128, 256, 512\} \\
+        Scheduler factor & 0.3 -- 0.8 \\
+        Scheduler patience & 8 -- 30 (epochs) \\
+        Bounding weight $\lambda$ & 0.1 -- 10.0 \\
+        Bound margin & 0.0 -- 0.2 \\
+        \bottomrule
+    \end{tabular}
+    \caption{Optuna hyperparameter search space for the i-NN.}
+    \label{tab:inn_search_space}
+\end{table}
+
+
+% ============================================================================
+\subsection{Loss Function}
+\label{sec:meth_inn_loss}
+
+The i-NN loss has two components. The first is the forward consistency loss: the predicted parameters $\hat{\boldsymbol{\theta}}$ are passed through the frozen f-NN to reconstruct the permeability, and the reconstruction error is penalised:
+\begin{equation}
+    \mathcal{L}_{\text{fwd}} = \frac{1}{N} \sum_{n=1}^{N} \left\| \text{f-NN}(\hat{\boldsymbol{\theta}}_n) - \mathbf{K}_n \right\|^2
+    \label{eq:loss_fwd}
+\end{equation}
+
+The second is a bounding penalty that constrains predictions to lie within the valid parameter range observed in the training data:
+\begin{equation}
+    \mathcal{L}_{\text{bound}} = \frac{1}{N} \sum_{n=1}^{N} \sum_{j=1}^{d} \left[ \max(0, \, \theta_{\min,j} - \hat{\theta}_{n,j})^2 + \max(0, \, \hat{\theta}_{n,j} - \theta_{\max,j})^2 \right]
+    \label{eq:bounding_penalty}
+\end{equation}
+This penalty is zero when predictions fall within the bounds and grows quadratically outside them. The total loss is:
+\begin{equation}
+    \mathcal{L} = \mathcal{L}_{\text{fwd}} + \lambda \, \mathcal{L}_{\text{bound}}
+    \label{eq:loss_total}
+\end{equation}
+where $\lambda$ controls the regularisation strength. The bounds $\theta_{\min,j}$ and $\theta_{\max,j}$ are the per-feature minimum and maximum values observed in the training data, optionally expanded by a margin fraction to allow slight extrapolation. Both $\lambda$ and the bound margin were included in the Optuna search, allowing the optimizer to find the best trade-off automatically.
+
+The best hyperparameters selected by Optuna for both datasets are shown in Table~\ref{tab:inn_best_params}.
+
+\begin{table}[htbp]
+    \centering
+    \begin{tabular}{lcc}
+        \toprule
+        \textbf{Hyperparameter} & \textbf{$128^3$ dataset} & \textbf{$256^3$ dataset} \\
+        \midrule
+        Hidden layer widths & [384, 424, 464, 512, 464, 424] & [560, 600, 640, 600, 560] \\
+        Dropout rate & 0.001 & 0.021 \\
+        Learning rate & $1.22 \times 10^{-3}$ & $2.86 \times 10^{-4}$ \\
+        Weight decay & $7.10 \times 10^{-6}$ & $9.95 \times 10^{-5}$ \\
+        Batch size & 128 & 64 \\
+        Scheduler factor & 0.67 & 0.73 \\
+        Scheduler patience & 27 & 11 \\
+        Bounding weight $\lambda$ & 2.40 & 9.28 \\
+        Bound margin & 0.16 & 0.18 \\
+        \midrule
+        Best val fwd MSE (scaled) & $1.11 \times 10^{-6}$ & $8.75 \times 10^{-6}$ \\
+        \bottomrule
+    \end{tabular}
+    \caption{Best i-NN hyperparameters (bounding loss) for each dataset resolution.}
+    \label{tab:inn_best_params}
+\end{table}
+
+Both datasets selected symmetric expanding-then-contracting architectures, which suit the inverse mapping from a low-dimensional input (3) to a higher-dimensional output (11). The $256^3$ model favored a stronger bounding weight ($\lambda = 9.28$ vs 2.40), suggesting that tighter parameter regularization was needed to compensate for the more complex permeability landscape at higher resolution. The bound margins were similar (16--18\%), allowing slight extrapolation beyond the training data range.
+
+
+% ============================================================================
+\subsection{Training Procedure}
+\label{sec:meth_inn_training}
+
+A key implementation detail is ensuring data alignment between the two networks. The i-NN loads the f-NN checkpoint, which contains the stored configuration, fitted scalers, and data path. The same data loading and splitting pipeline is re-executed using this stored configuration, producing identical train/validation/test splits. The scaled permeability values (f-NN targets) become the i-NN inputs, and the scaled feature values (f-NN inputs) become the i-NN targets. These paired arrays are wrapped in a PyTorch \texttt{TensorDataset}, which guarantees that each permeability sample is always paired with its corresponding parameter vector during batched training.
+ 
+The f-NN weights are frozen by setting \texttt{requires\_grad = False} on all parameters, ensuring that backpropagation through the forward consistency loss only updates the i-NN weights.The best model weights were restored after training. The resulting architectures for both datasets are shown in Figure~\ref{fig:inn_architecture_128} and Figure~\ref{fig:inn_architecture_256}.
+
+\begin{figure}[htbp]
+    \centering
+    % First Image
+    \makebox[\textwidth]{%
+        \scalebox{0.85}{\input{i-nn_128}}%
+    }
+    \caption{Architecture of the inverse surrogate (i-NN) for the $128^3$ dataset.}
+    \label{fig:inn_architecture_128}
+
+    % Adjust this value to increase or decrease the space between the figures
+    \vspace{0.5cm} 
+
+    % Second Image
+    \makebox[\textwidth]{%
+        \scalebox{0.85}{\input{i-nn_256}}%
+    }
+    \caption{Architecture of the inverse surrogate (i-NN) for the $256^3$ dataset.}
+    \label{fig:inn_architecture_256}
+\end{figure}
+
+The training and validation forward consistency loss curves for the i-NN are shown in Figures~\ref{fig:inn-loss-128} and~\ref{fig:inn-loss-256}.The corresponding learning rate schedules (Figures~\ref{fig:inn-lr-128} and~\ref{fig:inn-lr-256}) show the scheduler reducing the learning rate by several orders of magnitude over the course of training.
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{images/ml_results/inverse_128/inverse_training_history_fwd_consistency.png}
+    \caption{i-NN forward consistency loss for the $128^3$ dataset.}
+    \label{fig:inn-loss-128}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{images/ml_results/inverse_128/inverse_training_history_lr.png}
+    \caption{i-NN learning rate schedule for the $128^3$ dataset.}
+    \label{fig:inn-lr-128}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{images/ml_results/inverse_256/inverse_training_history_fwd_consistency.png}
+    \caption{i-NN forward consistency loss for the $256^3$ dataset.}
+    \label{fig:inn-loss-256}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{images/ml_results/inverse_256/inverse_training_history_lr.png}
+    \caption{i-NN learning rate schedule for the $256^3$ dataset.}
+    \label{fig:inn-lr-256}
+\end{figure}
+% ============================================================
+\chapter{Program Flowchart}
+\label{ch:program_flowchart}
+
+Figure~\ref{fig:program_flowchart} illustrates the ML training workflow. Both the forward and inverse surrogates follow the same three-stage process: hyperparameter tuning with Optuna, training with the best parameters, and evaluation on the held-out test set. The key dependency between the two branches is the frozen f-NN checkpoint, which is loaded into the i-NN training loop to compute the forward consistency loss. Both branches operate on the same dataset with identical splits and scalers.
+\begin{figure}[htbp]
+    \centering
+    \input{program_flowchart}
+    \caption{Program flowchart for the ML surrogate training pipeline.}
+    \label{fig:program_flowchart}
+\end{figure}
+
+% ============================================================
+\chapter{Dataset Analysis}
+\label{sec:dataset_analysis}
+
+
+\section{Permeability Tensor from LBM Simulations}
+\label{sec:perm_tensor_analysis}
+
+The LBM simulations described in Section~\ref{sec:methodology_lbm} produced full $3 \times 3$ permeability tensors for 14{,}129 microstructures at $128^3$ resolution and 12{,}911 at $256^3$ resolution. Each tensor was computed from three independent simulations with body forces applied along the $x$-, $y$-, and $z$-directions. All permeability values reported in this section are in lattice units, as is standard for LBM simulations. Since the ML models are trained and evaluated entirely in lattice units, no conversion to physical units is required. This section examines the statistical properties of the resulting permeability values, focusing first on the diagonal components that capture the primary flow behaviour, followed by representative microstructures that illustrate the diversity of the dataset.
+
+The analysis of off-diagonal components, which motivated the restriction of the f-NN to diagonal predictions only, is presented separately in Section~\ref{sec:offdiag_analysis}.
+
+% ----------------------------------------------------------------------------
+\subsection{Diagonal Component Statistics}
+\label{sec:diag_statistics}
+
+The three diagonal components $K_{xx}$, $K_{yy}$, and $K_{zz}$ represent the permeability along the principal coordinate axes. Table~\ref{tab:diag_stats_128} and Table~\ref{tab:diag_stats_256} summarise their range and spread for both datasets.
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrrr}
+    \toprule
+    \textbf{Range} & \textbf{$K_{xx}$ (\%)} & \textbf{$K_{yy}$ (\%)} & \textbf{$K_{zz}$ (\%)} \\
+    \midrule
+    $0$--$0.5$     & 3{,}853 (27.3) & 3{,}853 (27.3) & 3{,}866 (27.4) \\
+    $0.5$--$1$     & 3{,}163 (22.4) & 3{,}172 (22.5) & 3{,}195 (22.6) \\
+    $1$--$2$       & 3{,}021 (21.4) & 3{,}035 (21.5) & 3{,}019 (21.4) \\
+    $2$--$5$       & 2{,}431 (17.2) & 2{,}441 (17.3) & 2{,}408 (17.0) \\
+    $5$--$10$      & 855 (6.1)      & 842 (6.0)      & 877 (6.2)      \\
+    $10$--$20$     & 496 (3.5)      & 484 (3.4)      & 443 (3.1)      \\
+    $20$--$50$     & 266 (1.9)      & 258 (1.8)      & 272 (1.9)      \\
+    $50$--$100$    & 40 (0.3)       & 42 (0.3)       & 48 (0.3)       \\
+    $> 100$        & 4 (0.0)        & 2 (0.0)        & 1 (0.0)        \\
+    \bottomrule
+\end{tabular}
+\caption{Magnitude distribution of diagonal permeability components for the $128^3$ dataset ($N = 14{,}129$). Values in lattice units.}
+\label{tab:diag_stats_128}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrrr}
+    \toprule
+    \textbf{Range} & \textbf{$K_{xx}$ (\%)} & \textbf{$K_{yy}$ (\%)} & \textbf{$K_{zz}$ (\%)} \\
+    \midrule
+    $0$--$0.5$     & 355 (2.7)      & 348 (2.7)      & 353 (2.7)      \\
+    $0.5$--$1$     & 1{,}178 (9.1)  & 1{,}170 (9.1)  & 1{,}173 (9.1)  \\
+    $1$--$2$       & 2{,}114 (16.4) & 2{,}141 (16.6) & 2{,}153 (16.7) \\
+    $2$--$5$       & 4{,}116 (31.9) & 4{,}084 (31.6) & 4{,}056 (31.4) \\
+    $5$--$10$      & 3{,}322 (25.7) & 3{,}361 (26.0) & 3{,}363 (26.0) \\
+    $10$--$20$     & 1{,}571 (12.2) & 1{,}549 (12.0) & 1{,}567 (12.1) \\
+    $20$--$50$     & 248 (1.9)      & 249 (1.9)      & 237 (1.8)      \\
+    $50$--$100$    & 7 (0.1)        & 9 (0.1)        & 9 (0.1)        \\
+    $> 100$        & 0 (0.0)        & 0 (0.0)        & 0 (0.0)        \\
+    \bottomrule
+\end{tabular}
+\caption{Magnitude distribution of diagonal permeability components for the $256^3$ dataset ($N = 12{,}911$). Values in lattice units.}
+\label{tab:diag_stats_256}
+\end{table}
+
+% --- Histograms (3x2: left=128, right=256, rows=Kxx/Kyy/Kzz) ---
+
+Figure~\ref{fig:diag_histograms} shows the distribution of each diagonal component, with the $128^3$ dataset on the left and the $256^3$ dataset on the right.
+
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/128-final_K_xx_diag_distribution.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/256-final_K_xx_diag_distribution.png}
+    \end{subfigure}
+
+    \vspace{0.5em}
+
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/128-final_K_yy_diag_distribution.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/256-final_K_yy_diag_distribution.png}
+    \end{subfigure}
+
+    \vspace{0.5em}
+
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/128-final_K_zz_diag_distribution.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/256-final_K_zz_diag_distribution.png}
+    \end{subfigure}
+
+    \caption{Distribution of diagonal permeability components. Left column: $128^3$ dataset, right column: $256^3$ dataset.}
+    \label{fig:diag_histograms}
+\end{figure}
+
+% --- Box/Violin Plots ---
+
+Figure~\ref{fig:128_diag_boxplot_violin} and Figure~\ref{fig:256_diag_boxplot_violin} presents box and violin plots that highlight the spread, median, and outlier structure of the diagonal components.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{images/128-dataset_diag_boxplot_violin.png}
+    \caption{Box and violin plots of diagonal permeability components for the $128^3$ dataset.}
+    \label{fig:128_diag_boxplot_violin}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{images/256-dataset_diag_boxplot_violin.png}
+    \caption{Box and violin plots of diagonal permeability components for the $256^3$ dataset.}
+    \label{fig:256_diag_boxplot_violin}
+\end{figure}
+
+The box plots confirm that the bulk of permeability values is concentrated in a narrow range near the median, with a long tail of high-permeability outliers in both datasets. The violin plots reveal that the underlying distributions are heavily right-skewed, with the probability mass concentrated near zero and a gradual decay towards higher values. All three diagonal components ($K_{xx}$, $K_{yy}$, $K_{zz}$) exhibit nearly identical distributions, confirming that the random sampling of curvatubes parameters introduces no preferential flow direction.
+
+% ----------------------------------------------------------------------------
+\subsection{Representative Microstructures}
+\label{sec:representative_microstructures}
+
+To illustrate the diversity of permeability behaviour in the dataset, this section presents representative microstructures selected from both resolutions. Each example is shown with its ParaView rendering and the corresponding full permeability tensor. The samples were chosen to highlight distinct physical regimes.
+% --- Highest / Lowest Mean Permeability ---
+\subsubsection{Extreme Mean Permeability}
+\label{sec:extreme_perm}
+
+Figures~\ref{fig:extreme_perm_128} and~\ref{fig:extreme_perm_256} show the six microstructures with the highest mean diagonal permeability $\bar{K} = (K_{xx} + K_{yy} + K_{zz})/3$ from each dataset.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.48\textwidth]{images/128/high_mean_permeability/eps_0.02_coeffs_0.869_1.364_0.464_8.187_51.952_921.347_m_-0.639_rho_0.319_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/high_mean_permeability/eps_0.02_coeffs_0.965_0.579_0.78_50.281_43.836_461.93_m_-0.533_rho_0.314_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(a) $\bar{K} = 123.1$, $\varepsilon = 0.68$}
+    \hfill
+    \makebox[0.48\textwidth]{(b) $\bar{K} = 86.9$, $\varepsilon = 0.69$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 102.8 & -30.0 & 8.8 \\ -30.0 & 185.3 & -0.1 \\ 8.8 & -0.1 & 81.1 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 82.5 & -7.2 & 11.0 \\ -7.2 & 95.8 & -43.2 \\ 11.0 & -43.2 & 82.5 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/128/high_mean_permeability/eps_0.02_coeffs_0.523_-0.054_0.445_8.048_43.224_897.499_m_-0.569_rho_0.317_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/high_mean_permeability/eps_0.02_coeffs_0.636_0.942_0.54_35.98_64.58_590.401_m_-0.63_rho_0.362_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(c) $\bar{K} = 83.5$, $\varepsilon = 0.68$}
+    \hfill
+    \makebox[0.48\textwidth]{(d) $\bar{K} = 82.8$, $\varepsilon = 0.64$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 80.0 & 10.6 & 5.1 \\ 10.6 & 90.0 & -32.5 \\ 5.1 & -32.5 & 80.6 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 52.8 & 7.2 & -4.1 \\ 7.2 & 130.6 & 1.9 \\ -4.1 & 1.9 & 64.9 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/128/high_mean_permeability/eps_0.02_coeffs_0.565_1.248_0.575_-5.126_59.44_989.533_m_-0.613_rho_0.33_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/high_mean_permeability/eps_0.02_coeffs_0.576_1.121_0.377_23.44_22.958_800.869_m_-0.474_rho_0.305_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(e) $\bar{K} = 76.2$, $\varepsilon = 0.67$}
+    \hfill
+    \makebox[0.48\textwidth]{(f) $\bar{K} = 75.5$, $\varepsilon = 0.70$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 38.6 & 9.0 & 21.1 \\ 9.0 & 90.4 & 11.4 \\ 21.1 & 11.4 & 99.7 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 78.9 & -8.9 & -4.1 \\ -8.9 & 66.5 & -1.0 \\ -4.1 & -1.0 & 81.3 \end{pmatrix}$}
+ 
+    \caption{$128^3$ microstructures with the highest mean diagonal permeability.}
+    \label{fig:extreme_perm_128}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.48\textwidth]{images/256/high_perm/eps_0.02_coeffs_0.178_0.855_0.549_86.579_117.296_200.137_m_-0.394_rho_0.38_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/high_perm/eps_0.02_coeffs_0.715_0.644_0.471_-5.122_17.32_459.58_m_-0.645_rho_0.34_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(a) $\bar{K} = 78.6$, $\varepsilon = 0.62$}
+    \hfill
+    \makebox[0.48\textwidth]{(b) $\bar{K} = 63.3$, $\varepsilon = 0.66$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 85.13 & 1.52 & 17.72 \\ 1.52 & 75.58 & 1.11 \\ 17.72 & 1.11 & 75.19 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 57.92 & 2.76 & 4.59 \\ 2.76 & 63.90 & 1.00 \\ 4.59 & 1.00 & 68.09 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/256/high_perm/eps_0.02_coeffs_0.908_0.409_0.653_-33.801_19.34_959.586_m_-0.642_rho_0.306_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/high_perm/eps_0.02_coeffs_0.233_0.512_0.676_43_116.4_221.749_m_-0.511_rho_0.304_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(c) $\bar{K} = 63.0$, $\varepsilon = 0.69$}
+    \hfill
+    \makebox[0.48\textwidth]{(d) $\bar{K} = 56.5$, $\varepsilon = 0.70$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 63.39 & 1.15 & -2.06 \\ 1.15 & 63.00 & 1.50 \\ -2.06 & 1.50 & 62.51 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 60.73 & -0.86 & 11.08 \\ -0.86 & 57.90 & -2.61 \\ 11.08 & -2.61 & 50.95 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/256/high_perm/eps_0.02_coeffs_0.909_1.407_0.345_-7.915_12.938_-552.118_m_-0.636_rho_0.303_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/high_perm/eps_0.02_coeffs_0.953_1.282_0.873_-24.281_1.231_49.824_m_-0.62_rho_0.301_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(e) $\bar{K} = 54.4$, $\varepsilon = 0.70$}
+    \hfill
+    \makebox[0.48\textwidth]{(f) $\bar{K} = 52.4$, $\varepsilon = 0.70$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 53.99 & -1.95 & 0.83 \\ -1.95 & 56.08 & 2.54 \\ 0.83 & 2.54 & 53.02 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 51.28 & -0.98 & -0.75 \\ -0.98 & 51.66 & 0.29 \\ -0.75 & 0.29 & 54.32 \end{pmatrix}$}
+ 
+    \caption{$256^3$ microstructures with the highest mean diagonal permeability.}
+    \label{fig:extreme_perm_256}
+\end{figure}
+ 
+% --- Most Anisotropic / Most Isotropic ---
+\subsubsection{Anisotropy Extremes}
+\label{sec:anisotropy_extremes}
+ 
+Anisotropy is quantified by the ratio $K_{\max}/K_{\min}$ of the largest to smallest diagonal component. Figures~\ref{fig:aniso_128} and~\ref{fig:aniso_256} present the six most anisotropic samples from each dataset.
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.48\textwidth]{images/128/high_anisotropy/eps_0.02_coeffs_0.981_1.268_0.726_33.212_74.723_806.836_m_-0.417_rho_0.437_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/high_anisotropy/eps_0.02_coeffs_0.93_0.819_0.823_75.219_86.944_-950.523_m_-0.596_rho_0.332_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(a) $K_{\max}/K_{\min} = 809$, $\varepsilon = 0.56$}
+    \hfill
+    \makebox[0.48\textwidth]{(b) $K_{\max}/K_{\min} = 570$, $\varepsilon = 0.67$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 53.22 & 0.0 & 0.0 \\ 0.0 & 0.094 & 11.8 \\ 0.0 & 11.8 & 75.92 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 63.47 & 6.35 & 0.0 \\ 6.35 & 31.40 & 0.0 \\ 0.0 & 0.0 & 0.111 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/128/high_anisotropy/eps_0.02_coeffs_0.489_1.108_0.854_-8.698_8.586_569.935_m_-0.4_rho_0.388_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/high_anisotropy/eps_0.02_coeffs_0.233_0.511_0.757_-7.899_27.485_607.906_m_-0.581_rho_0.597_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(c) $K_{\max}/K_{\min} = 446$, $\varepsilon = 0.61$}
+    \hfill
+    \makebox[0.48\textwidth]{(d) $K_{\max}/K_{\min} = 357$, $\varepsilon = 0.40$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.166 & -0.006 & -0.014 \\ -0.006 & 74.08 & 0.009 \\ -0.014 & 0.009 & 0.167 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 23.99 & 0.0 & 0.0 \\ 0.0 & 0.067 & 0.034 \\ 0.0 & 0.034 & 0.784 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/128/high_anisotropy/eps_0.02_coeffs_0.7_1.272_0.536_32.775_117.951_513.218_m_-0.396_rho_0.383_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/high_anisotropy/eps_0.02_coeffs_0.948_1.234_0.674_3.553_60.035_51.542_m_-0.36_rho_0.44_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(e) $K_{\max}/K_{\min} = 266$, $\varepsilon = 0.62$}
+    \hfill
+    \makebox[0.48\textwidth]{(f) $K_{\max}/K_{\min} = 169$, $\varepsilon = 0.56$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 27.34 & 0.0 & 0.0 \\ 0.0 & 0.103 & 16.71 \\ 0.0 & 16.71 & 25.00 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 25.92 & 0.009 & 0.017 \\ 0.009 & 0.153 & 0.030 \\ 0.017 & 0.030 & 0.154 \end{pmatrix}$}
+ 
+    \caption{$128^3$ microstructures with the highest anisotropy ratio $K_{\max}/K_{\min}$.}
+    \label{fig:aniso_128}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.48\textwidth]{images/256/high_anisotropy/eps_0.02_coeffs_0.222_0.551_0.591_38.953_86.936_-99.701_m_-0.362_rho_0.63_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/high_anisotropy/eps_0.02_coeffs_0.137_0.393_0.91_52.436_124.537_-249.264_m_-0.374_rho_0.412_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(a) $K_{\max}/K_{\min} = 80.2$, $\varepsilon = 0.37$}
+    \hfill
+    \makebox[0.48\textwidth]{(b) $K_{\max}/K_{\min} = 67.8$, $\varepsilon = 0.59$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 4.90 & 2.56 & 0.0 \\ 2.56 & 4.94 & 0.0 \\ 0.0 & 0.0 & 0.062 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.098 & 0.0 & 1.88 \\ 0.0 & 6.65 & 0.0 \\ 1.88 & 0.0 & 3.74 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/256/high_anisotropy/eps_0.02_coeffs_0.502_1.493_0.82_48.259_116.964_-59.931_m_-0.292_rho_0.536_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/high_anisotropy/eps_0.02_coeffs_0.38_0.547_0.457_74.893_121.008_-2083.669_m_-0.478_rho_0.324_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(c) $K_{\max}/K_{\min} = 60.4$, $\varepsilon = 0.46$}
+    \hfill
+    \makebox[0.48\textwidth]{(d) $K_{\max}/K_{\min} = 59.3$, $\varepsilon = 0.68$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 4.67 & 0.0 & 0.0 \\ 0.0 & 0.077 & 0.387 \\ 0.0 & 0.387 & 2.92 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 6.37 & 0.0 & 0.0 \\ 0.0 & 0.113 & -0.205 \\ 0.0 & -0.205 & 6.68 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/256/high_anisotropy/eps_0.02_coeffs_0.343_0.11_0.886_117.51_132.924_-3203.998_m_-0.321_rho_0.415_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/high_anisotropy/eps_0.02_coeffs_0.363_1.054_0.902_96.188_101.293_-3756.222_m_-0.328_rho_0.39_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(e) $K_{\max}/K_{\min} = 53.1$, $\varepsilon = 0.58$}
+    \hfill
+    \makebox[0.48\textwidth]{(f) $K_{\max}/K_{\min} = 41.8$, $\varepsilon = 0.61$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 2.43 & 0.0 & 0.0 \\ 0.0 & 0.097 & -0.920 \\ 0.0 & -0.920 & 5.17 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 4.25 & 0.0 & 0.0 \\ 0.0 & 0.102 & 0.293 \\ 0.0 & 0.293 & 1.71 \end{pmatrix}$}
+ 
+    \caption{$256^3$ microstructures with the highest anisotropy ratio $K_{\max}/K_{\min}$.}
+    \label{fig:aniso_256}
+\end{figure}
+ 
+% --- Porosity--Permeability Outliers ---
+\subsubsection{Porosity--Permeability Outliers}
+\label{sec:porosity_perm_outliers}
+ 
+Figures~\ref{fig:tortuous_128} and~\ref{fig:tortuous_256} show microstructures with high porosity but low permeability, while Figures~\ref{fig:well_connected_128} and~\ref{fig:well_connected_256} show the opposite case of low porosity but high permeability.
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.48\textwidth]{images/128/high_porosity_low_perm/eps_0.02_coeffs_0.433_1.173_0.316_6.101_19.28_282.861_m_-0.341_rho_0.38_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/high_porosity_low_perm/eps_0.02_coeffs_0.4_0.714_0.312_116.103_83.2_-3721.938_m_-0.409_rho_0.365_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(a) $\varepsilon = 0.62$, $\bar{K} = 0.161$}
+    \hfill
+    \makebox[0.48\textwidth]{(b) $\varepsilon = 0.64$, $\bar{K} = 0.168$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.163 & -0.007 & 0.001 \\ -0.007 & 0.179 & -0.003 \\ 0.001 & -0.003 & 0.143 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.150 & -5.0\text{e-}4 & 0.011 \\ -5.0\text{e-}4 & 0.208 & 0.028 \\ 0.011 & 0.028 & 0.145 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/128/high_porosity_low_perm/eps_0.02_coeffs_0.543_1.357_0.429_97.772_83.819_-2917.129_m_-0.228_rho_0.376_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/high_porosity_low_perm/eps_0.02_coeffs_0.385_0.74_0.5_95.814_80.178_-3022.288_m_-0.255_rho_0.355_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(c) $\varepsilon = 0.62$, $\bar{K} = 0.169$}
+    \hfill
+    \makebox[0.48\textwidth]{(d) $\varepsilon = 0.65$, $\bar{K} = 0.182$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.209 & -0.001 & 0.018 \\ -0.001 & 0.158 & 0.008 \\ 0.018 & 0.008 & 0.139 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.214 & 0.006 & -0.042 \\ 0.006 & 0.162 & -0.016 \\ -0.042 & -0.016 & 0.169 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/128/high_porosity_low_perm/eps_0.02_coeffs_0.59_-0.018_0.797_96.941_143.482_-2665.54_m_-0.207_rho_0.375_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/high_porosity_low_perm/eps_0.02_coeffs_0.67_0.539_0.732_109.988_142.146_-2588.193_m_-0.21_rho_0.349_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(e) $\varepsilon = 0.62$, $\bar{K} = 0.194$}
+    \hfill
+    \makebox[0.48\textwidth]{(f) $\varepsilon = 0.65$, $\bar{K} = 0.200$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.182 & 0.004 & 0.015 \\ 0.004 & 0.201 & 0.016 \\ 0.015 & 0.016 & 0.198 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.222 & -0.031 & -0.010 \\ -0.031 & 0.154 & -0.039 \\ -0.010 & -0.039 & 0.225 \end{pmatrix}$}
+ 
+    \caption{$128^3$ microstructures with high porosity ($\varepsilon > 0.62$) but low mean permeability ($\bar{K} < 0.20$).}
+    \label{fig:tortuous_128}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.48\textwidth]{images/128/low_porosity_high_perm/eps_0.02_coeffs_0.442_0.917_0.339_-1.772_1.104_936.718_m_-0.517_rho_0.623_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/low_porosity_high_perm/eps_0.02_coeffs_0.596_1.176_0.892_15.331_1.804_668.15_m_-0.556_rho_0.592_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(a) $\varepsilon = 0.38$, $\bar{K} = 20.7$}
+    \hfill
+    \makebox[0.48\textwidth]{(b) $\varepsilon = 0.41$, $\bar{K} = 18.6$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 9.69 & -0.89 & -0.92 \\ -0.89 & 32.27 & 0.59 \\ -0.92 & 0.59 & 20.24 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 25.06 & -2.09 & -0.41 \\ -2.09 & 21.77 & 5.25 \\ -0.41 & 5.25 & 8.89 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/128/low_porosity_high_perm/eps_0.02_coeffs_0.536_1.024_0.648_14.138_10.24_821.515_m_-0.447_rho_0.656_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/low_porosity_high_perm/eps_0.02_coeffs_0.505_0.396_0.395_-3.256_19.314_643.214_m_-0.424_rho_0.61_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(c) $\varepsilon = 0.34$, $\bar{K} = 18.4$}
+    \hfill
+    \makebox[0.48\textwidth]{(d) $\varepsilon = 0.39$, $\bar{K} = 17.2$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 53.57 & 0.065 & 0.781 \\ 0.065 & 0.838 & 0.065 \\ 0.781 & 0.065 & 0.838 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 17.03 & -4.11 & 5.83 \\ -4.11 & 23.79 & -8.06 \\ 5.83 & -8.06 & 10.64 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/128/low_porosity_high_perm/eps_0.02_coeffs_0.752_1.034_0.492_7.238_26.257_987.982_m_-0.43_rho_0.653_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/low_porosity_high_perm/eps_0.02_coeffs_0.62_1.407_0.381_8.823_23.853_784.468_m_-0.467_rho_0.626_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(e) $\varepsilon = 0.35$, $\bar{K} = 17.0$}
+    \hfill
+    \makebox[0.48\textwidth]{(f) $\varepsilon = 0.37$, $\bar{K} = 14.1$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 18.45 & -4.55 & 1.66 \\ -4.55 & 24.91 & -1.33 \\ 1.66 & -1.33 & 7.52 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 17.93 & -0.32 & -0.69 \\ -0.32 & 4.45 & 1.16 \\ -0.69 & 1.16 & 19.88 \end{pmatrix}$}
+ 
+    \caption{$128^3$ microstructures with low porosity ($\varepsilon < 0.41$) but high mean permeability ($\bar{K} > 14$).}
+    \label{fig:well_connected_128}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.48\textwidth]{images/256/high_porosity_low_perm/eps_0.02_coeffs_0.396_0.586_0.908_72.95_132.536_-799.225_m_-0.216_rho_0.358_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/high_porosity_low_perm/eps_0.02_coeffs_0.621_1.124_0.69_84.881_145.712_-3308.024_m_-0.232_rho_0.376_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(a) $\varepsilon = 0.64$, $\bar{K} = 0.107$}
+    \hfill
+    \makebox[0.48\textwidth]{(b) $\varepsilon = 0.62$, $\bar{K} = 0.559$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.107 & 0.0 & 0.0 \\ 0.0 & 0.107 & 0.0 \\ 0.0 & 0.0 & 0.107 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.487 & 0.034 & -0.011 \\ 0.034 & 0.541 & 0.046 \\ -0.011 & 0.046 & 0.648 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/256/high_porosity_low_perm/eps_0.02_coeffs_0.518_-0.366_0.483_118.16_131.393_-4163.426_m_-0.409_rho_0.361_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/high_porosity_low_perm/eps_0.02_coeffs_0.578_0.773_0.774_65.488_139.118_-1594.187_m_-0.279_rho_0.371_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(c) $\varepsilon = 0.64$, $\bar{K} = 0.569$}
+    \hfill
+    \makebox[0.48\textwidth]{(d) $\varepsilon = 0.63$, $\bar{K} = 0.635$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.562 & 0.123 & 0.065 \\ 0.123 & 0.557 & 0.021 \\ 0.065 & 0.021 & 0.589 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.795 & 0.099 & 0.076 \\ 0.099 & 0.647 & 0.211 \\ 0.076 & 0.211 & 0.464 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/256/high_porosity_low_perm/eps_0.02_coeffs_0.451_0.702_0.432_90.24_90.818_-3650.781_m_-0.446_rho_0.322_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/high_porosity_low_perm/eps_0.02_coeffs_0.723_0.766_0.429_99.195_133.939_-2551.916_m_-0.308_rho_0.313_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(e) $\varepsilon = 0.68$, $\bar{K} = 0.642$}
+    \hfill
+    \makebox[0.48\textwidth]{(f) $\varepsilon = 0.69$, $\bar{K} = 0.686$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.813 & -0.127 & -0.016 \\ -0.127 & 0.584 & -0.118 \\ -0.016 & -0.118 & 0.528 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.762 & 0.020 & 0.074 \\ 0.020 & 0.548 & -0.091 \\ 0.074 & -0.091 & 0.748 \end{pmatrix}$}
+ 
+    \caption{$256^3$ microstructures with high porosity ($\varepsilon > 0.62$) but low mean permeability ($\bar{K} < 0.69$).}
+    \label{fig:tortuous_256}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.48\textwidth]{images/256/low_porosity_high_perm/eps_0.02_coeffs_0.234_0.793_0.373_37.242_114.347_721.887_m_-0.339_rho_0.59_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/low_porosity_high_perm/eps_0.02_coeffs_0.867_0.613_0.651_-39.048_33.033_990.243_m_-0.599_rho_0.58_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(a) $\varepsilon = 0.41$, $\bar{K} = 10.8$}
+    \hfill
+    \makebox[0.48\textwidth]{(b) $\varepsilon = 0.42$, $\bar{K} = 10.7$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 15.84 & 0.25 & 0.33 \\ 0.25 & 1.32 & 1.14 \\ 0.33 & 1.14 & 15.33 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 9.93 & 0.17 & -0.72 \\ 0.17 & 10.03 & 0.36 \\ -0.72 & 0.36 & 12.21 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/256/low_porosity_high_perm/eps_0.02_coeffs_0.961_1.486_0.911_-31.583_38.342_563.698_m_-0.609_rho_0.587_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/low_porosity_high_perm/eps_0.02_coeffs_0.12_1.266_0.378_73.78_98.922_621.26_m_-0.301_rho_0.675_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(c) $\varepsilon = 0.41$, $\bar{K} = 10.2$}
+    \hfill
+    \makebox[0.48\textwidth]{(d) $\varepsilon = 0.33$, $\bar{K} = 10.0$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 11.22 & -1.23 & -0.21 \\ -1.23 & 8.72 & -0.39 \\ -0.21 & -0.39 & 10.54 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 12.55 & 0.81 & 2.13 \\ 0.81 & 8.10 & -2.91 \\ 2.13 & -2.91 & 9.43 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/256/low_porosity_high_perm/eps_0.02_coeffs_0.492_0.816_0.273_78.727_139.032_939.134_m_-0.397_rho_0.617_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/low_porosity_high_perm/eps_0.02_coeffs_0.824_0.864_0.376_-10.984_21.967_80.327_m_-0.51_rho_0.577_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(e) $\varepsilon = 0.38$, $\bar{K} = 10.0$}
+    \hfill
+    \makebox[0.48\textwidth]{(f) $\varepsilon = 0.42$, $\bar{K} = 9.86$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 9.98 & -1.73 & 0.22 \\ -1.73 & 10.25 & -2.14 \\ 0.22 & -2.14 & 9.74 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 10.10 & -0.61 & -0.41 \\ -0.61 & 9.37 & 0.20 \\ -0.41 & 0.20 & 10.10 \end{pmatrix}$}
+ 
+    \caption{$256^3$ microstructures with low porosity ($\varepsilon < 0.42$) but high mean permeability ($\bar{K} > 9.8$).}
+    \label{fig:well_connected_256}
+\end{figure}
+ 
+% --- Section Summary ---
+\subsection{Summary}
+\label{sec:perm_analysis_summary}
+ 
+The diagonal permeability components span several orders of magnitude across both datasets, reflecting the wide diversity of spinodoid microstructures generated by the curvatubes parameterisation. The distributions of $K_{xx}$, $K_{yy}$, and $K_{zz}$ are statistically similar, confirming that the dataset does not exhibit a preferential flow direction. The representative microstructures demonstrate that permeability is governed not only by porosity but also by the geometric arrangement of the pore space, including channel connectivity, tortuosity, and directional alignment. These observations motivate the inclusion of morphological features (porosity, tortuosity) alongside the generation parameters as inputs to the f-NN (Section~\ref{sec:fnn_methodology}).
+
+
+\section{Analysis of Off-Diagonal Permeability Components}
+\label{sec:offdiag_analysis}
+ 
+The full $3 \times 3$ permeability tensor contains six off-diagonal components ($K_{xy}$, $K_{xz}$, $K_{yz}$ and their symmetric counterparts). This section examines the magnitude and distribution of these components across both datasets, as their behaviour directly motivated the decision to restrict the f-NN targets to the diagonal components only.
+ 
+\subsection{Magnitude Distribution}
+\label{sec:offdiag_distribution}
+ 
+Tables~\ref{tab:offdiag_128} and~\ref{tab:offdiag_256} show the order-of-magnitude distribution of the off-diagonal components for the $128^3$ and $256^3$ datasets respectively.
+ 
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrrr}
+    \toprule
+    \textbf{Magnitude Range} & \textbf{$K_{xy}$ (\%)} & \textbf{$K_{yz}$ (\%)} & \textbf{$K_{xz}$ (\%)} \\
+    \midrule
+    $< 10^{-6}$              & 39 (0.28)    & 33 (0.23)    & 33 (0.23)    \\
+    $10^{-6}$ to $10^{-3}$   & 630 (4.46)   & 607 (4.30)   & 634 (4.49)   \\
+    $10^{-3}$ to $10^{-1}$   & 8,813 (62.38) & 8,789 (62.21) & 8,784 (62.17) \\
+    $10^{-1}$ to $10^{1}$    & 4,604 (32.59) & 4,656 (32.95) & 4,638 (32.83) \\
+    $> 10^{1}$               & 43 (0.30)    & 44 (0.31)    & 40 (0.28)    \\
+    \bottomrule
+\end{tabular}
+\caption{Magnitude distribution of off-diagonal permeability components for $128^3$ microstructures ($N = 14{,}129$).}
+\label{tab:offdiag_128}
+\end{table}
+ 
+\begin{table}[htbp]
+\centering
+\begin{tabular}{lrrr}
+    \toprule
+    \textbf{Magnitude Range} & \textbf{$K_{xy}$ (\%)} & \textbf{$K_{yz}$ (\%)} & \textbf{$K_{xz}$ (\%)} \\
+    \midrule
+    $< 10^{-6}$              & 31 (0.24)    & 40 (0.31)    & 42 (0.33)    \\
+    $10^{-6}$ to $10^{-3}$   & 286 (2.21)   & 300 (2.32)   & 313 (2.42)   \\
+    $10^{-3}$ to $10^{-1}$   & 8,747 (67.75) & 8,829 (68.39) & 8,747 (67.75) \\
+    $10^{-1}$ to $10^{1}$    & 3,870 (29.97) & 3,769 (29.19) & 3,844 (29.77) \\
+    $> 10^{1}$               & 0 (0.00)     & 4 (0.03)     & 0 (0.00)     \\
+    \bottomrule
+\end{tabular}
+\caption{Magnitude distribution of off-diagonal permeability components for $256^3$ microstructures ($N = 12{,}911$).}
+\label{tab:offdiag_256}
+\end{table}
+ 
+In both datasets, the vast majority of off-diagonal components (approximately 88--95\%) fall within the $10^{-3}$ to $10^{0}$ range. Less than 0.5\% have magnitudes below $10^{-6}$, and fewer than 1\% exceed $10^{1}$. The distributions are consistent across all three off-diagonal components ($K_{xy}$, $K_{yz}$, $K_{xz}$), indicating no preferential directional coupling. The $256^3$ dataset shows a tighter distribution with fewer extreme outliers compared to the $128^3$ dataset.
+ 
+The histograms in Figures~\ref{fig:128_histograms} and~\ref{fig:256_histograms} confirm that the off-diagonal components are symmetrically distributed around zero, while the violin plots in Figures~\ref{fig:128_boxplot_violin} and~\ref{fig:256_boxplot_violin} show the concentration of values within a narrow range with occasional outliers.
+ 
+\begin{figure}[htbp]
+    \centering
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/128-dataset_K_xy_distribution.png}
+        \label{fig:128_hist_kxy}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/256-dataset_K_xy_distribution.png}
+        \label{fig:256_hist_kxy}
+    \end{subfigure}
+ 
+    \vspace{0.5em}
+ 
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/128-dataset_K_xz_distribution.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/256-dataset_K_xz_distribution.png}
+        \label{fig:256_hist_kxz}
+    \end{subfigure}
+ 
+    \vspace{0.5em}
+ 
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/128-dataset_K_yz_distribution.png}
+        \label{fig:128_hist_kyz}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[t]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/256-dataset_K_yz_distribution.png}
+        \label{fig:256_hist_kyz}
+    \end{subfigure}
+ 
+    \caption{Distribution of off-diagonal permeability components. Left column: $128^3$ dataset, right column: $256^3$ dataset.}
+    \label{fig:offdiag_histograms}
+\end{figure}
+ 
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/128-datset_boxplot_violin.png}
+    \caption{Box and violin plots for the $128^3$ dataset showing symmetric distributions centred near zero.}
+    \label{fig:128_boxplot_violin}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{images/256-dataset_boxplot_violin.png}
+    \caption{Box and violin plots for the $256^3$ dataset showing tighter concentration around zero with fewer extreme outliers.}
+    \label{fig:256_boxplot_violin}
+\end{figure}
+ 
+ 
+\subsection{Visual Inspection of Near-Zero Cases}
+\label{sec:offdiag_visual}
+ 
+To understand the geometric origins of the off-diagonal behaviour, representative microstructures were selected from both datasets at two distinct regimes: near-zero ($|K_{\text{off}}| < 10^{-8}$) and low but non-negligible ($|K_{\text{off}}| \sim 10^{-4}$).
+ 
+\paragraph{Near-zero off-diagonal components.}
+Figures~\ref{fig:low_offdiag} and~\ref{fig:low_offdiag_256} show microstructures with off-diagonal magnitudes ranging from $10^{-14}$ to $10^{-9}$, effectively indicating zero cross-directional flow coupling. Two geometric patterns emerge: nearly perfect isotropy (all diagonal components approximately equal, e.g., $K_{ii} \approx 0.083$) and transverse isotropy (one dominant diagonal component significantly larger than the other two). In both cases, the pore channels are strongly aligned with the coordinate axes, eliminating cross-directional flow.
+
+ 
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.48\textwidth]{images/256/eps_0.02_coeffs_0.396_0.586_0.908_72.95_132.536_-799.225_m_-0.216_rho_0.358_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/eps_0.02_coeffs_0.113_1.429_0.599_50.969_45.684_-891.744_m_-0.255_rho_0.501_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(a) $|\mathbf{K}_{\text{off}}| \sim 10^{-13}$}
+    \hfill
+    \makebox[0.48\textwidth]{(b) $|\mathbf{K}_{\text{off}}| \sim 10^{-9}$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.107 & \boldsymbol{1.9\text{e-}13} & \boldsymbol{1.8\text{e-}14} \\ \boldsymbol{1.9\text{e-}13} & 0.107 & \boldsymbol{9.3\text{e-}14} \\ \boldsymbol{1.8\text{e-}14} & \boldsymbol{9.3\text{e-}14} & 0.107 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.083 & \boldsymbol{-9.5\text{e-}9} & \boldsymbol{-1.4\text{e-}14} \\ \boldsymbol{-9.5\text{e-}9} & 1.606 & \boldsymbol{1.2\text{e-}13} \\ \boldsymbol{-1.4\text{e-}14} & \boldsymbol{1.2\text{e-}13} & 0.083 \end{pmatrix}$}
+ 
+    \caption{Representative $256^3$ microstructures with near-zero off-diagonal components. Sample (a) shows nearly perfect isotropy, while sample (b) displays transverse isotropy.}
+    \label{fig:low_offdiag_256}
+\end{figure}
+ 
+\paragraph{Low but non-negligible off-diagonal components.}
+
+Figures~\ref{fig:low_offdiag_2} and~\ref{fig:low_offdiag_256_2} show microstructures with off-diagonal magnitudes on the order of $10^{-4}$. While small relative to the diagonal components, these represent measurable cross-directional coupling. These samples typically exhibit nearly isotropic diagonal permeability ($K_{xx} \approx K_{yy} \approx K_{zz}$), suggesting that more subtle geometric symmetries reduce but do not eliminate cross-directional flow.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.48\textwidth]{images/128/Low_off_diagonals/eps_0.02_coeffs_0.386_0.413_0.861_6.601_96.663_949.599_m_-0.271_rho_0.503_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/Low_off_diagonals/eps_0.02_coeffs_0.239_1.492_0.682_75.019_74.853_-378.146_m_-0.233_rho_0.402_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(a) $|\mathbf{K}_{\text{off}}| \sim 10^{-9}$}
+    \hfill
+    \makebox[0.48\textwidth]{(b) $|\mathbf{K}_{\text{off}}| \sim 10^{-11}$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.083 & \boldsymbol{-7.4\text{e-}9} & \boldsymbol{-8.4\text{e-}10} \\ \boldsymbol{-7.4\text{e-}9} & 0.083 & \boldsymbol{-6.0\text{e-}9} \\ \boldsymbol{-8.4\text{e-}10} & \boldsymbol{-6.0\text{e-}9} & 0.083 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.100 & \boldsymbol{1.7\text{e-}12} & \boldsymbol{-1.1\text{e-}12} \\ \boldsymbol{1.7\text{e-}12} & 0.100 & \boldsymbol{-4.5\text{e-}11} \\ \boldsymbol{-1.1\text{e-}12} & \boldsymbol{-4.5\text{e-}11} & 1.616 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/128/Low_off_diagonals/eps_0.02_coeffs_0.535_1.029_0.47_119.914_143.864_-519.008_m_-0.291_rho_0.45_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/Low_off_diagonals/eps_0.02_coeffs_0.557_1.029_0.338_61.294_75.424_-467.775_m_-0.232_rho_0.392_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(c) $|\mathbf{K}_{\text{off}}| \sim 10^{-12}$}
+    \hfill
+    \makebox[0.48\textwidth]{(d) $|\mathbf{K}_{\text{off}}| \sim 10^{-9}$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.092 & \boldsymbol{1.4\text{e-}13} & \boldsymbol{2.3\text{e-}13} \\ \boldsymbol{1.4\text{e-}13} & 0.092 & \boldsymbol{-4.5\text{e-}12} \\ \boldsymbol{2.3\text{e-}13} & \boldsymbol{-4.5\text{e-}12} & 0.721 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.101 & \boldsymbol{5.8\text{e-}9} & \boldsymbol{-4.8\text{e-}14} \\ \boldsymbol{5.8\text{e-}9} & 6.422 & \boldsymbol{1.0\text{e-}14} \\ \boldsymbol{-4.8\text{e-}14} & \boldsymbol{1.0\text{e-}14} & 0.101 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/128/Low_off_diagonals/eps_0.02_coeffs_0.665_1.433_0.915_55.863_140.367_-84.465_m_-0.346_rho_0.556_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/Low_off_diagonals/eps_0.02_coeffs_0.69_1.275_0.279_49.991_75.999_-599.187_m_-0.311_rho_0.498_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(e) $|\mathbf{K}_{\text{off}}| \sim 10^{-8}$}
+    \hfill
+    \makebox[0.48\textwidth]{(f) $|\mathbf{K}_{\text{off}}| \sim 10^{-6}$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.074 & \boldsymbol{5.8\text{e-}13} & \boldsymbol{-5.8\text{e-}8} \\ \boldsymbol{5.8\text{e-}13} & 0.074 & \boldsymbol{2.4\text{e-}13} \\ \boldsymbol{-5.8\text{e-}8} & \boldsymbol{2.4\text{e-}13} & 3.850 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.084 & \boldsymbol{3.0\text{e-}12} & \boldsymbol{9.6\text{e-}6} \\ \boldsymbol{3.0\text{e-}12} & 0.225 & \boldsymbol{-1.3\text{e-}13} \\ \boldsymbol{9.6\text{e-}6} & \boldsymbol{-1.3\text{e-}13} & 0.697 \end{pmatrix}$}
+ 
+    \caption{Representative $128^3$ microstructures with near-zero off-diagonal components.}
+    \label{fig:low_offdiag}
+\end{figure}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.48\textwidth]{images/128/Low_off_diagonals/eps_0.02_coeffs_0.591_0.975_0.607_-19.071_47.283_-2965.357_m_-0.325_rho_0.67_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/Low_off_diagonals/eps_0.02_coeffs_0.603_-0.055_0.657_-27.138_107.126_76.822_m_-0.212_rho_0.687_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(e) $|\mathbf{K}_{\text{off}}| \sim 10^{-4}$}
+    \hfill
+    \makebox[0.48\textwidth]{(f) $|\mathbf{K}_{\text{off}}| \sim 10^{-4}$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.236 & \boldsymbol{6.8\text{e-}4} & \boldsymbol{-5.3\text{e-}5} \\ \boldsymbol{6.8\text{e-}4} & 0.239 & \boldsymbol{-6.5\text{e-}5} \\ \boldsymbol{-5.3\text{e-}5} & \boldsymbol{-6.5\text{e-}5} & 0.235 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.186 & \boldsymbol{2.6\text{e-}4} & \boldsymbol{-4.0\text{e-}4} \\ \boldsymbol{2.6\text{e-}4} & 0.186 & \boldsymbol{-4.9\text{e-}4} \\ \boldsymbol{-4.0\text{e-}4} & \boldsymbol{-4.9\text{e-}4} & 0.182 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/128/Low_off_diagonals/eps_0.02_coeffs_0.682_-0.165_0.386_26.546_96.766_-2091.835_m_-0.307_rho_0.682_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/Low_off_diagonals/eps_0.02_coeffs_0.716_0.937_0.73_-5.456_109.893_-2390.577_m_-0.288_rho_0.624_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(g) $|\mathbf{K}_{\text{off}}| \sim 10^{-4}$}
+    \hfill
+    \makebox[0.48\textwidth]{(h) $|\mathbf{K}_{\text{off}}| \sim 10^{-4}$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.197 & \boldsymbol{4.2\text{e-}4} & \boldsymbol{-4.8\text{e-}4} \\ \boldsymbol{4.2\text{e-}4} & 0.200 & \boldsymbol{-1.4\text{e-}4} \\ \boldsymbol{-4.8\text{e-}4} & \boldsymbol{-1.4\text{e-}4} & 0.200 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.293 & \boldsymbol{3.3\text{e-}4} & \boldsymbol{-2.1\text{e-}4} \\ \boldsymbol{3.3\text{e-}4} & 0.288 & \boldsymbol{-4.9\text{e-}4} \\ \boldsymbol{-2.1\text{e-}4} & \boldsymbol{-4.9\text{e-}4} & 0.292 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/128/Low_off_diagonals/eps_0.02_coeffs_0.238_0.843_0.93_-38.225_25.912_24.162_m_-0.396_rho_0.668_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/128/Low_off_diagonals/eps_0.02_coeffs_0.766_1.491_0.471_-19.184_73.752_-2331.993_m_-0.279_rho_0.586_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(i) $|\mathbf{K}_{\text{off}}| \sim 10^{-4}$}
+    \hfill
+    \makebox[0.48\textwidth]{(j) $|\mathbf{K}_{\text{off}}| \sim 10^{-4}$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.303 & \boldsymbol{-3.8\text{e-}5} & \boldsymbol{-5.8\text{e-}4} \\ \boldsymbol{-3.8\text{e-}5} & 0.298 & \boldsymbol{8.0\text{e-}5} \\ \boldsymbol{-5.8\text{e-}4} & \boldsymbol{8.0\text{e-}5} & 0.303 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.371 & \boldsymbol{-8.2\text{e-}5} & \boldsymbol{-5.8\text{e-}4} \\ \boldsymbol{-8.2\text{e-}5} & 0.362 & \boldsymbol{3.0\text{e-}5} \\ \boldsymbol{-5.8\text{e-}4} & \boldsymbol{3.0\text{e-}5} & 0.365 \end{pmatrix}$}
+ 
+    \caption{Representative $128^3$ microstructures with low but non-negligible off-diagonal components ($|K_{\text{off}}| \sim 10^{-4}$).}
+    \label{fig:low_offdiag_2}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.48\textwidth]{images/256/eps_0.02_coeffs_0.394_-0.543_0.39_-15.881_81.884_-3702.134_m_-0.391_rho_0.582_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/eps_0.02_coeffs_0.621_-0.487_0.26_-6.454_129.215_-1222.046_m_-0.562_rho_0.7_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(c) $|\mathbf{K}_{\text{off}}| \sim 10^{-4}$}
+    \hfill
+    \makebox[0.48\textwidth]{(d) $|\mathbf{K}_{\text{off}}| \sim 10^{-4}$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.520 & \boldsymbol{-1.9\text{e-}4} & \boldsymbol{-1.6\text{e-}4} \\ \boldsymbol{-1.9\text{e-}4} & 0.518 & \boldsymbol{5.8\text{e-}4} \\ \boldsymbol{-1.6\text{e-}4} & \boldsymbol{5.8\text{e-}4} & 0.515 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.228 & \boldsymbol{-5.4\text{e-}4} & \boldsymbol{-3.6\text{e-}5} \\ \boldsymbol{-5.4\text{e-}4} & 0.228 & \boldsymbol{-6.0\text{e-}4} \\ \boldsymbol{-3.6\text{e-}5} & \boldsymbol{-6.0\text{e-}4} & 0.229 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/256/eps_0.02_coeffs_0.391_-0.63_0.809_32.18_125.774_-3655.183_m_-0.202_rho_0.621_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/eps_0.02_coeffs_0.782_0.479_0.836_-34.869_29.016_-2152.514_m_-0.413_rho_0.551_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(e) $|\mathbf{K}_{\text{off}}| \sim 10^{-4}$}
+    \hfill
+    \makebox[0.48\textwidth]{(f) $|\mathbf{K}_{\text{off}}| \sim 10^{-3}$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.177 & \boldsymbol{1.0\text{e-}4} & \boldsymbol{8.6\text{e-}4} \\ \boldsymbol{1.0\text{e-}4} & 0.193 & \boldsymbol{-3.3\text{e-}4} \\ \boldsymbol{8.6\text{e-}4} & \boldsymbol{-3.3\text{e-}4} & 0.192 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 2.799 & \boldsymbol{3.1\text{e-}4} & \boldsymbol{6.2\text{e-}4} \\ \boldsymbol{3.1\text{e-}4} & 2.868 & \boldsymbol{-6.7\text{e-}4} \\ \boldsymbol{6.2\text{e-}4} & \boldsymbol{-6.7\text{e-}4} & 2.900 \end{pmatrix}$}
+ 
+    \vspace{1.5em}
+ 
+    \includegraphics[width=0.48\textwidth]{images/256/eps_0.02_coeffs_0.329_-0.538_0.46_-38.676_114.779_-3533.862_m_-0.566_rho_0.31_.png}
+    \hfill
+    \includegraphics[width=0.48\textwidth]{images/256/eps_0.02_coeffs_0.465_-0.694_0.3_-39.898_52.463_-2457.931_m_-0.272_rho_0.499_.png}
+ 
+    \smallskip
+    \footnotesize
+    \makebox[0.48\textwidth]{(g) $|\mathbf{K}_{\text{off}}| \sim 10^{-3}$}
+    \hfill
+    \makebox[0.48\textwidth]{(h) $|\mathbf{K}_{\text{off}}| \sim 10^{-3}$}
+ 
+    \vspace{0.5em}
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 1.655 & \boldsymbol{8.9\text{e-}4} & \boldsymbol{-4.2\text{e-}4} \\ \boldsymbol{8.9\text{e-}4} & 1.650 & \boldsymbol{-4.2\text{e-}4} \\ \boldsymbol{-4.2\text{e-}4} & \boldsymbol{-4.2\text{e-}4} & 1.644 \end{pmatrix}$}
+    \hfill
+    \makebox[0.48\textwidth]{$\mathbf{K} = \begin{pmatrix} 0.975 & \boldsymbol{-1.0\text{e-}3} & \boldsymbol{3.2\text{e-}4} \\ \boldsymbol{-1.0\text{e-}3} & 0.975 & \boldsymbol{-3.9\text{e-}4} \\ \boldsymbol{3.2\text{e-}4} & \boldsymbol{-3.9\text{e-}4} & 0.973 \end{pmatrix}$}
+ 
+    \caption{Representative $256^3$ microstructures with low but non-negligible off-diagonal components ($|K_{\text{off}}| \sim 10^{-4}$ to $10^{-3}$).}
+    \label{fig:low_offdiag_256_2}
+\end{figure}
+ 
+ 
+\subsection{Implications for ML Prediction}
+\label{sec:offdiag_implications}
+ 
+The separation between the near-zero and low regimes spans approximately five orders of magnitude, suggesting fundamentally different geometric origins for the suppression of off-diagonal flow. The qualitative consistency between the $128^3$ and $256^3$ datasets confirms that these observations are not resolution-dependent artifacts but reflect genuine geometric properties of the curvatubes microstructures.
+ 
+The key finding is that the off-diagonal components show near-zero correlation with the curvatubes generation parameters $\boldsymbol{\theta}$. While the diagonal components are well predicted by $\boldsymbol{\theta}$ and the morphological features (as demonstrated by the f-NN results in Section~\ref{sec:fnn_results}), the off-diagonal components appear to be governed by fine-grained geometric details that are not captured by the 8-parameter representation. This is the primary reason the f-NN was restricted to predicting only the three diagonal components ($K_{xx}$, $K_{yy}$, $K_{zz}$).
+
+% ============================================================
+\chapter{Results}
+\label{ch:results}
+
+This chapter presents the prediction performance of both neural network models on held-out test data. Since permeability values span multiple orders of magnitude, all regression metrics are reported in $\log_{10}(K)$ space, where the models operate. The following metrics are used to evaluate prediction quality. In all definitions, $y_i$ denotes the true value, $\hat{y}_i$ the predicted value, $\bar{y}$ the mean of true values, and $N$ the number of samples.
+
+The \textbf{coefficient of determination} ($R^2$) measures the proportion of variance in the target explained by the model:
+\begin{equation}
+    R^2 = 1 - \frac{\sum_{i=1}^{N} (y_i - \hat{y}_i)^2}{\sum_{i=1}^{N} (y_i - \bar{y})^2}
+\end{equation}
+A value of 1.0 indicates perfect prediction, while 0.0 means the model performs no better than predicting the mean.
+
+The \textbf{mean absolute error} (MAE) is the average absolute difference between predicted and true values:
+\begin{equation}
+    \mathrm{MAE} = \frac{1}{N} \sum_{i=1}^{N} |y_i - \hat{y}_i|
+\end{equation}
+In $\log_{10}$ space, an MAE of 0.07 corresponds to a typical multiplicative error factor of $10^{0.07} \approx 1.17$, i.e.\ roughly 17\%.
+
+The \textbf{root mean squared error} (RMSE) is similar to MAE but penalises larger deviations more heavily:
+\begin{equation}
+    \mathrm{RMSE} = \sqrt{\frac{1}{N} \sum_{i=1}^{N} (y_i - \hat{y}_i)^2}
+\end{equation}
+
+The \textbf{normalised root mean squared error} (NRMSE) expresses the RMSE relative to the range of observed values, providing a dimensionless error measure that allows comparison across quantities with different scales:
+\begin{equation}
+    \mathrm{NRMSE} = \frac{\mathrm{RMSE}}{y_{\max} - y_{\min}}
+\end{equation}
+
+For the inverse model, the relevant metrics are instead based on permeability reconstruction error in physical space: mean and median relative error, and the percentage of test samples achieving reconstruction errors below 5\% and 10\% thresholds.
+
+Both models were trained and evaluated independently on two datasets: the $128^3$ resolution dataset (14{,}129 samples) and the $256^3$ resolution dataset (12{,}911 samples). Results for both are presented side by side.
+
+%% ============================================================
+\section{f-NN for Permeability Tensor Predictions}
+\label{sec:results-fnn}
+
+Using the architecture and training procedure described in Section~\ref{sec:methodology_fnn}, the forward surrogate model was trained to predict the three diagonal permeability components ($K_{xx}$, $K_{yy}$, $K_{zz}$) from the spinodoid generation parameters and morphological features. Off-diagonal components were excluded from the f-NN targets, as discussed in the dataset analysis (Section~\ref{sec:dataset-offdiag}).
+
+Table~\ref{tab:fnn-results} summarises the test set performance for both resolutions. The $128^3$ model achieves an overall $R^2$ of 0.941, while the $256^3$ model reaches 0.968. This improvement is expected: higher-resolution LBM simulations produce more accurate permeability values with less discretisation noise, giving the surrogate a cleaner signal to learn from.
+
+\begin{table}[htbp]
+    \centering
+    \begin{tabular}{l c c c c c c}
+        \toprule
+        & \multicolumn{3}{c}{$128^3$ dataset} & \multicolumn{3}{c}{$256^3$ dataset} \\
+        \cmidrule(lr){2-4} \cmidrule(lr){5-7}
+        Component & $R^2$ & MAE & RMSE & $R^2$ & MAE & RMSE \\
+        \midrule
+        $K_{xx}$ & 0.944 & 0.067 & 0.124 & 0.963 & 0.039 & 0.085 \\
+        $K_{yy}$ & 0.939 & 0.070 & 0.129 & 0.976 & 0.037 & 0.070 \\
+        $K_{zz}$ & 0.948 & 0.071 & 0.121 & 0.976 & 0.038 & 0.073 \\
+        \midrule
+        Overall  & 0.941 & 0.069 & 0.125 & 0.968 & 0.038 & 0.076 \\
+        \bottomrule
+    \end{tabular}
+    \caption{f-NN test set performance in $\log_{10}(K)$ space for both dataset resolutions.}
+    \label{tab:fnn-results}
+\end{table}
+
+For both resolutions, the three diagonal components show similar accuracy, with no single component being significantly harder to predict. The validation and test metrics are nearly identical in both cases (e.g.\ $R^2 = 0.942$ validation vs.\ $0.941$ test for $128^3$), confirming that the models generalise well and are not overfitting.
+
+The $256^3$ model reduces the MAE by nearly half compared to the $128^3$ model (0.038 vs.\ 0.069), indicating that resolution quality in the underlying LBM data has a direct and substantial impact on surrogate accuracy.
+
+Parity plots comparing predicted and true $\log_{10}(K)$ values for each component are shown in Figure~\ref{fig:fnn-parity}.
+
+\begin{figure}[htbp]
+    \centering
+    % Row 1: K_xx
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+         \includegraphics[width=\textwidth]{images/ml_results/128/parity_test_K_xx.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/ml_results/256/parity_test_K_xx.png}
+    \end{subfigure}
+ 
+    % Row 2: K_yy
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/ml_results/128/parity_test_K_yy.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+         \includegraphics[width=\textwidth]{images/ml_results/256/parity_test_K_yy.png}
+    \end{subfigure}
+ 
+    % Row 3: K_zz
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/ml_results/128/parity_test_K_zz.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/ml_results/256/parity_test_K_zz.png}
+    \end{subfigure}
+ 
+    \caption{Parity plots of predicted vs.\ true $\log_{10}(K)$ on the test set. Left column: $128^3$ dataset, right column: $256^3$ dataset. Points closer to the diagonal indicate better predictions.}
+    \label{fig:fnn-parity}
+\end{figure}
+
+%% ============================================================
+\section{i-NN for Topology Prediction}
+\label{sec:results-inn}
+
+The inverse model takes a target diagonal permeability tensor ($K_{xx}$, $K_{yy}$, $K_{zz}$) and predicts the spinodoid generation parameters and porosity that would produce it. As described in Section~\ref{sec:methodology-inn}, this is achieved by training an MLP whose predictions are passed through the frozen, pre-trained f-NN. The training loss combines a forward consistency term (the reconstructed permeability should match the target) with a bounding penalty that keeps predicted parameters within the physical domain.
+
+Because the inverse problem is inherently one-to-many (many different microstructure parameters can yield the same permeability), evaluating the i-NN by comparing predicted parameters to the original parameters is not meaningful. Instead, the primary success criterion is whether the predicted parameters, when passed through the f-NN, reproduce the target permeability accurately. The design parameter reconstruction errors are reported for completeness but should be interpreted with this caveat in mind.
+
+Table~\ref{tab:inn-results} summarises the permeability reconstruction performance on the test set.
+
+\begin{table}[htbp]
+    \centering
+    \begin{tabular}{l c c}
+        \toprule
+        Metric & $128^3$ dataset & $256^3$ dataset \\
+        \midrule
+        Test samples             & 1{,}414   & 1{,}292   \\
+        Mean relative error      & 0.19\%    & 2.25\%    \\
+        Median relative error    & 0.10\%    & 0.98\%    \\
+        Samples $< 5\%$ error   & 100.0\%   & 92.0\%    \\
+        Samples $< 10\%$ error  & 100.0\%   & 96.4\%    \\
+        \bottomrule
+    \end{tabular}
+    \caption{i-NN test set performance: permeability reconstruction accuracy.}
+    \label{tab:inn-results}
+\end{table}
+
+Table~\ref{tab:inn-percomponent} shows the per-component breakdown of the reconstruction error.
+
+\begin{table}[htbp]
+    \centering
+    \begin{tabular}{l c c c c}
+        \toprule
+        & \multicolumn{2}{c}{$128^3$ dataset} & \multicolumn{2}{c}{$256^3$ dataset} \\
+        \cmidrule(lr){2-3} \cmidrule(lr){4-5}
+        Component & MRE & $R^2(\log_{10})$ & MRE & $R^2(\log_{10})$ \\
+        \midrule
+        $K_{xx}$ & 0.17\% & 0.99998236 & 2.65\% & 0.99882048 \\
+        $K_{yy}$ & 0.22\% & 0.99997818 & 1.98\% & 0.99844468 \\
+        $K_{zz}$ & 0.17\% & 0.99998558 & 2.11\% & 0.99811053 \\
+        \bottomrule
+    \end{tabular}
+    \caption{i-NN per-component mean relative error (MRE) and $R^2$ in $\log_{10}(K)$ space on the test set.}
+    \label{tab:inn-percomponent}
+\end{table}
+
+The design parameter reconstruction errors (Table~\ref{tab:inn-params}) show NRMSE values in the range of 0.2 to 0.6, which are high in absolute terms. However, this is expected and consistent with the one-to-many nature of the inverse problem: multiple distinct parameter combinations can produce the same permeability tensor. The i-NN does not need to recover the original parameters; it only needs to find \emph{some} valid set of parameters that reproduces the target permeability.
+
+\begin{table}[htbp]
+    \centering
+    \begin{tabular}{l c c c c}
+        \toprule
+        & \multicolumn{2}{c}{$128^3$ dataset} & \multicolumn{2}{c}{$256^3$ dataset} \\
+        \cmidrule(lr){2-3} \cmidrule(lr){4-5}
+        Parameter & MAE & NRMSE & MAE & NRMSE \\
+        \midrule
+        $a_{20}$    & 0.259 & 0.273 & 0.360 & 0.385 \\
+        $a_{11}$    & 0.707 & 0.322 & 0.760 & 0.346 \\
+        $a_{02}$    & 0.206 & 0.294 & 0.401 & 0.573 \\
+        $a_{10}$    & 35.69 & 0.226 & 33.46 & 0.213 \\
+        $a_{01}$    & 62.78 & 0.419 & 86.48 & 0.579 \\
+        $a_{00}$    & 1310.7 & 0.252 & 2053.2 & 0.397 \\
+        $m$         & 0.177 & 0.393 & 0.260 & 0.577 \\
+        porosity    & 0.112 & 0.281 & 0.077 & 0.194 \\
+        \bottomrule
+    \end{tabular}
+    \caption{i-NN design parameter reconstruction errors on the test set}
+    \label{tab:inn-params}
+\end{table}
+
+Parity plots comparing target and reconstructed permeability values are shown in Figure~\ref{fig:inn-parity}.
+
+\begin{figure}[htbp]
+    \centering
+    % Row 1: K_xx
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+         \includegraphics[width=\textwidth]{images/ml_results/inverse_128/inverse_parity_K_test_K_xx.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/ml_results/inverse_256/inverse_parity_K_test_K_xx.png}
+    \end{subfigure}
+ 
+    % Row 2: K_yy
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/ml_results/inverse_128/inverse_parity_K_test_K_yy.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+         \includegraphics[width=\textwidth]{images/ml_results/inverse_256/inverse_parity_K_test_K_yy.png}
+    \end{subfigure}
+ 
+    % Row 3: K_zz
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/ml_results/inverse_128/inverse_parity_K_test_K_zz.png}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/ml_results/inverse_256/inverse_parity_K_test_K_zz.png}
+    \end{subfigure}
+ 
+    \caption{Parity plots of target vs.\ reconstructed permeability for the $128^3$ (left) and $256^3$ (right) i-NN models.}
+    \label{fig:inn-parity}
+\end{figure}
+ 
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{images/ml_results/inverse_128/inverse_parity_params_test.png}
+    \caption{Design parameter parity plots (predicted vs.\ actual) on the test set for the $128^3$ i-NN model.}
+    \label{fig:inn-params-parity-128}
+\end{figure}
+ 
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=\textwidth]{images/ml_results/inverse_256/inverse_parity_params_test.png}
+    \caption{Design parameter parity plots (predicted vs.\ actual) on the test set for the $256^3$ i-NN model.}
+    \label{fig:inn-params-parity-256}
+\end{figure}
+Figures~\ref{fig:inn-params-parity-128} and~\ref{fig:inn-params-parity-256} show the parity plots for the design parameters themselves. As expected from the NRMSE values in Table~\ref{tab:inn-params}, the predicted parameters do not closely follow the diagonal for most variables. Parameters such as $a_{11}$ and $a_{01}$ collapse to near-constant predictions in the $256^3$ dataset, appearing as flat horizontal bands. This indicates that these parameters have weak influence on the diagonal permeability components, so the i-NN learns to predict a safe average value rather than attempting to recover the original. Among all parameters, porosity shows the strongest correlation with the true values in both datasets, which is consistent with its known direct relationship to permeability. The parameter $m$ also shows a recognisable trend, though with considerable scatter. These patterns reinforce that the i-NN is not recovering the original microstructure, but rather finding alternative parameter combinations that satisfy the permeability constraint.
+% ============================================================
+\chapter{Verification}
+% ============================================================
+
+\section{Performance Metrics}
+\blindtext
+\section{Benchmark on FCC Structure}
+\blindtext
+\subsection{Chapman--Higdon Validation}
+\blindtext
+\section{Verification and Physical Consistency Checks}
+\blindtext
+\subsection{Tensor Symmetry}
+\blindtext
+\subsection{Positive Definiteness}
+\blindtext
+\section{Visual Verification of Extreme Cases}
+\blindtext
+\section{Anisotropy Analysis}
+\blindtext
+\section{Physical Grounding of Network Predictions}
+\blindtext
+
+% ============================================================
+\chapter{Usage of Chatbots}
+% ============================================================
+\blindtext
+
+% ============================================================
+\chapter{Manual}
+% ============================================================
+
+\section{Setting Up Working Environment}
+\blindtext
+\section{Data Generation}
+\blindtext
+\subsection{Step 1: Create Microstructures}
+\blindtext
+\subsection{Step 2: Run LBM Simulations}
+\blindtext
+\section{Model Training}
+\blindtext
+\subsection{Train the f-NN}
+\blindtext
+\subsection{Train the i-NN}
+\blindtext
+\section{Model Evaluation and Testing}
+\blindtext
+\subsection{Performance Metrics}
+\blindtext
+\subsection{Microstructure Reconstruction and Validation}
+\blindtext
+\section{Hyperparameter Tuning with Optuna}
+\blindtext
+
+% ============================================================
+\chapter{Git Log}
+% ============================================================
+\blindtext
+
+% ============================================================
+\chapter{Computation Times}
+% ============================================================
+\blindtext
+
+% ============================================================
+\chapter{Conclusion}
+% ============================================================
+\blindtext[2]
+
+% ============================================================
+\appendix
+% ============================================================
+
+\chapter{Grid Independence Study}
+\blindtext
+% At the end of the document:
+\printbibliography
+ \end{document}

@@ -1,0 +1,46 @@
+\begin{figure}[htbp]
+    \centering
+    \begin{tikzpicture}[
+        node distance=1.0cm and 2.0cm,
+        box/.style={rectangle, draw, rounded corners=3pt, minimum width=3.2cm, minimum height=0.8cm, align=center},
+        input/.style={box, fill=gray!15},
+        sim/.style={box, fill=white},
+        result/.style={box, fill=white},
+        output/.style={box, fill=gray!15},
+        arr/.style={-{Stealth[length=4pt]}, thick},
+    ]
+        % Input
+        \node[input] (input) {Binary voxel grid};
+
+        % Three simulation branches
+        \node[sim, below left=1.2cm and 3.5cm of input] (simx) {LBM: $\mathbf{F}_x$};
+        \node[sim, below=1.2cm of input] (simy) {LBM: $\mathbf{F}_y$};
+        \node[sim, below right=1.2cm and 3.5cm of input] (simz) {LBM: $\mathbf{F}_z$};
+
+        % Velocity extraction
+        \node[result, below=0.8cm of simx] (ux) {$\langle \mathbf{u} \rangle \rightarrow$ column 1};
+        \node[result, below=0.8cm of simy] (uy) {$\langle \mathbf{u} \rangle \rightarrow$ column 2};
+        \node[result, below=0.8cm of simz] (uz) {$\langle \mathbf{u} \rangle \rightarrow$ column 3};
+
+        % Output
+        \node[output, below=2.0cm of uy] (tensor) {Assemble $\mathbf{K}$ tensor};
+
+        % Arrows: input to simulations
+        \draw[arr] (input) -- (simx);
+        \draw[arr] (input) -- (simy);
+        \draw[arr] (input) -- (simz);
+
+        % Arrows: simulations to velocity
+        \draw[arr] (simx) -- (ux);
+        \draw[arr] (simy) -- (uy);
+        \draw[arr] (simz) -- (uz);
+
+        % Arrows: velocity to tensor (clean L-shaped routing)
+        \draw[arr] (ux.south) -- ++(0,-0.6) -| (tensor.north west);
+        \draw[arr] (uy.south) -- (tensor.north);
+        \draw[arr] (uz.south) -- ++(0,-0.6) -| (tensor.north east);
+
+    \end{tikzpicture}
+    \caption{Per-sample LBM simulation workflow. A body force is applied independently in each coordinate direction, and the resulting volume-averaged velocity fields are used to assemble one column of the permeability tensor each.}
+    \label{fig:lbm_workflow}
+\end{figure}

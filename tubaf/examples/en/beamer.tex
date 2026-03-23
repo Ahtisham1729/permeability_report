@@ -1,0 +1,119 @@
+\documentclass[title-dark, foot-trapezoid]{tubaf-beamer}
+\usepackage[sans]{tubaf-fonts}
+
+\usepackage[english]{babel}
+
+\usepackage{amsmath}
+\usepackage{blindtext}
+
+\usepackage[style=authoryear, backend=biber]{biblatex}
+\addbibresource{refs.bib}
+
+% Document
+\begin{document}
+	\title{A Glorious Presentation With Chickens, a g and Much More Words Than Would Be Actually Necessary for a Title}
+	\subtitle{Extraordinary Conference}
+	\author{\speaker{Erika Mustermann} \and Max Mustermann}
+	\date{\today}
+	\institute{Institut für Hühnerkunde, TU Bergakademie Freiberg}
+	
+	\logo{\includegraphics{innovative-hochschule}, \includegraphics{innovative-hochschule}} % Logo of Institute, Project etc.
+	\titlegraphic{\includegraphics{bg}}
+	
+	\frame[plain]{\maketitle}
+	
+	\begin{frame}{Content}
+		\tableofcontents
+	\end{frame}
+	
+	
+	\section{Introduction}
+	\frame{\sectionpage}
+	
+	\begin{frame}[t]{First Slide}
+		\begin{itemize}
+			\item It1, acc.~to~\cite{art}.
+			\item It2
+			\item The complex age \emph{accepts} the objective of a trade-off by irrelevant attitude.
+			It is loosely not new to help rivers.
+			The expectations are being focused by Abby.
+		\end{itemize}
+	\end{frame}
+	
+	\begin{frame}{Second Slide}
+		\footreference{\fullcite{book}}
+		\framesubtitle{Equations etc.}
+		\[
+		c^2 = a^2 + b^2 - 2ab \cos \gamma
+		\]
+		
+		\[
+		\varepsilon = \frac{\Delta L}{L_0}
+		\]
+	\end{frame}
+	
+	
+	\section{Section 2}
+	\frame{\sectionpage}
+	
+	\begin{frame}{Description}
+		\begin{description}
+			\item [It1] Text\ldots
+			\item[It2] The complex age accepts the objective of a trade-off by irrelevant attitude.
+			It is loosely not new to help rivers.
+			The expectations are being focused by Abby.
+		\end{description}
+		\footreference{\fullcite{art}}
+	\end{frame}
+	
+	
+	\section{Section3}
+	\frame{\sectionpage}
+	
+	\begin{frame}{Images}
+		\begin{columns}
+			\begin{column}{0.5\linewidth}
+				The complex age accepts the objective of a trade-off by irrelevant attitude.
+				It is loosely not new to help rivers.
+				The expectations are being focused by Abby.
+			\end{column}
+			\begin{column}{0.5\linewidth}
+				\includegraphics[width=\linewidth]{bg}
+			\end{column}
+		\end{columns}
+	\end{frame}
+	
+	\subsection{And a Subsection}
+	\frame{\subsectionpage}
+	
+	\begin{frame}[t]{Blocks}
+		\begin{block}{Block}
+			\begin{itemize}
+				\item It1
+				\item It2
+				\item The complex age \emph{accepts} the objective of a trade-off by irrelevant attitude.
+				It is loosely not new to help rivers.
+				The expectations are being focused by Abby.
+			\end{itemize}
+		\end{block}
+		\begin{alertblock}{Alert Block}
+			The complex age accepts the objective of a trade-off by irrelevant attitude.
+			It is loosely not new to help rivers.
+			The expectations are being focused by Abby.
+		\end{alertblock}
+		\begin{exampleblock}{Example Block}
+			The complex age accepts the objective of a trade-off by irrelevant attitude.
+			It is loosely not new to help rivers.
+			The expectations are being focused by Abby.
+		\end{exampleblock}
+	\end{frame}
+	
+	\begin{frame}[allowframebreaks]{Literature}
+		\printbibliography
+	\end{frame}
+	
+	\begin{frame}[plain]{}
+		\makeclosing
+	\end{frame}
+	
+\end{document}

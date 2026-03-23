@@ -1,0 +1,42 @@
+\documentclass[]{tubaf-letter}
+\usepackage[sans]{tubaf-fonts}
+
+\usepackage[english]{babel}
+
+\usepackage{blindtext}
+
+\usepackage{graphicx}
+
+\usepackage{tabularray}
+
+
+\begin{document}
+    \logo{\includegraphics{innovative-hochschule}} % Logo of Institute, Project etc.
+
+    \processor{Erika Mustermann}
+    \room{Musterbau 219}
+    \phone{03731 39 0}
+    \mail{erika.mustermann@tu-freiberg.de}
+    \date{\today}
+
+    \faculty{Faculty of Animal Sciences}
+    \institute{Institute for Chicken Science}
+    \group{Working Group "Küken"}
+
+    \author{Erika Mustermann}
+    \backaddress{Musterstraße 2, 0002 Musterstadt-Neustadt}
+
+    \begin{letter}{
+        Max Mustermann    \\
+        Musterstraße 1    \\
+        0001 Musterstadt\\
+    }
+        \subject{Test Letter}
+
+        \opening{Dear Madam, Dear Sir,}
+
+        \Blindtext
+
+        \closing{Kind regards,}
+    \end{letter}
+\end{document}

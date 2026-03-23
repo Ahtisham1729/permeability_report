@@ -1,0 +1,65 @@
+\documentclass{tubaf-protocol}
+\usepackage[sans]{tubaf-fonts}
+
+\usepackage[english]{babel}
+
+\usepackage{graphicx}
+\usepackage{blindtext}
+
+\usepackage{tabularray}
+\UseTblrLibrary{booktabs}
+
+\usepackage[style=numeric, backend=biber, sorting=none]{biblatex}
+\addbibresource{refs.bib}
+
+\begin{document}
+    \subject{Great Lab Report}
+    \module{Important Module}
+    \experiment{Interesting Experiment}
+    \author[Mustermann \and Mustermann]{Max Mustermann \and Erika Mustermann}
+	\matriculationnumber{00001 \and 00002}
+    \date{\today}
+    \course{Chemie \and Nanotechnologie}
+    \supervisor{Dr. N. Naseweiß \and Dr. S. Schlauer}
+
+    \logo{\includegraphics{innovative-hochschule}, \includegraphics{bg}} % Logo of Institute, Project etc.
+
+    \maketitle
+
+    \tableofcontents
+
+    \blinddocument % generate some blindtext
+
+	\begin{table}[b]
+		\centering
+		\caption{A table.}
+		\label{tab:1}
+		\begin{tblr}{lrc}
+			\toprule
+			Left    & Middle  & Right \\
+			\midrule
+			Content & Content & Content \\
+			\bottomrule
+		\end{tblr}
+	\end{table}
+
+	\Blindtext % generate some blindtext
+
+	\begin{figure}
+		\centering
+		\colorbox{tubaf-accent-blue1}{
+			\begin{minipage}{.8\linewidth}
+				\hfill
+				\vspace{5cm}
+			\end{minipage}
+		}
+		\caption{A figure.}
+		\label{fig:1}
+	\end{figure}
+
+    \Blindtext % generate some blindtext
+
+    \nocite{*} % include all entries in the bibliography for testing
+    \printbibliography
+
+\end{document}

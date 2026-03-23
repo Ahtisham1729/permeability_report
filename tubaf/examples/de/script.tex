@@ -1,0 +1,64 @@
+\documentclass{tubaf-script}
+\usepackage[sans]{tubaf-fonts}
+
+\usepackage[ngerman]{babel}
+
+\usepackage{graphicx}
+\usepackage{blindtext}
+
+\usepackage{tabularray}
+\UseTblrLibrary{booktabs}
+
+\usepackage[style=numeric, backend=biber, sorting=none]{biblatex}
+\addbibresource{refs.bib}
+
+% Document
+\begin{document}
+	\subject{Supertolles Skript}
+	\module[SuWiMod]{Superwichtiges Modul}
+	\course{Superwichtiges Studium}
+	\semester[WiSe 2023/24]{Wintersemester 2023/24}
+	\author{Max Mustermann \and Erika Mustermann}
+	
+	\logo{\includegraphics{innovative-hochschule}, \includegraphics{bg}} % Einfügen des Zweitlogos, z.B. des Instituts oder Projekts
+	
+	\maketitle
+	
+	\tableofcontents
+	
+	\blinddocument % generiert Blindtext
+	
+	
+	\begin{table}[b]
+		\centering
+		\caption{Eine schöne Tabelle.}
+		\label{tab:1}
+		\begin{tblr}{lrc}
+			\toprule
+			Links    & Mitte  & Rechts   \\
+			\midrule
+			Inhalt & Inhalt & Inhalt \\
+			\bottomrule
+		\end{tblr}
+	\end{table}
+	
+	\Blindtext % generiert Blindtext
+	
+	\begin{figure}
+		\centering
+		\colorbox{tubaf-accent-blue1}{
+			\begin{minipage}{.8\linewidth}
+				\hfill
+				\vspace{5cm}
+			\end{minipage}
+		}
+		\caption{Eine schöne Abbildung.}
+		\label{fig:1}
+	\end{figure}
+	
+	\Blindtext % generiert Blindtext
+	
+	\nocite{*} % aufnehmen aller Einträge in das Literaturverzeichnis
+	\printbibliography
+	
+\end{document}

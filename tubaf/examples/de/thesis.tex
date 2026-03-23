@@ -1,0 +1,83 @@
+\documentclass[approved=false]{tubaf-thesis}
+\usepackage[sans]{tubaf-fonts}
+
+\usepackage[ngerman]{babel}
+
+\usepackage{graphicx}
+\usepackage{blindtext}
+
+\usepackage{tabularray}
+\UseTblrLibrary{booktabs}
+
+\usepackage[style=numeric, backend=biber, sorting=none]{biblatex}
+\addbibresource{refs.bib}
+
+% Document
+\begin{document}
+\subject{Doktorarbeit}
+
+\title{Meine Abschlussarbeit}
+\subtitle{Mein wichtigstes Dokument}
+
+\author{Max Mustermann}
+\currentdegree{Diplomingenier}
+\birthdate{01.02.1976}
+\birthplace{Musterstadt}
+
+\attaineddegree[Dr.-Ing.]{Doktoringenieur}
+
+\date{\today}
+\publishers{TU Bergakademie Freiberg}
+
+\supervisors{Dr. S. Schlauer \and Dipl.-Ing. D. Dumpfbacke}
+
+\examiners{Prof. N. Naseweis \and Dr. S. Schlauer}
+\course{Toller Studiengang}
+
+\logo{
+    \includegraphics{innovative-hochschule},
+    \includegraphics{bg}
+} % Logo des Institutes, Projektes etc.
+
+\maketitle
+
+\tableofcontents
+
+\makedeclarationofauthorship
+
+\blinddocument % generate some blindtext
+
+\begin{table}[b]
+    \centering
+    \caption{Eine schöne Tabelle.}
+    \label{tab:1}
+    \begin{tblr}{lrc}
+        \toprule
+        Links    & Mitte  & Rechts   \\
+        \midrule
+        Inhalt & Inhalt & Inhalt \\
+        \bottomrule
+    \end{tblr}
+\end{table}
+
+\Blindtext % generiert Blindtext
+
+\begin{figure}
+    \centering
+    \colorbox{tubaf-accent-blue1}{
+        \begin{minipage}{.8\linewidth}
+            \hfill
+            \vspace{5cm}
+        \end{minipage}
+    }
+    \caption{Eine schöne Abbildung.}
+    \label{fig:1}
+\end{figure}
+
+\Blindtext % generiert Blindtext
+
+% nimm alle Quellen auf zu Testzwecken
+\nocite{*}
+\printbibliography
+
+\end{document}

@@ -1,0 +1,133 @@
+\begin{tikzpicture}[
+    neuron/.style={circle, draw=black!70, fill=teal!30, thick, minimum size=4mm},
+    neuronRed/.style={circle, draw=black!70, fill=purple!60, thick, minimum size=4mm},
+    neuronBlue/.style={circle, draw=black!70, fill=blue!30, thick, minimum size=4mm},
+    conn/.style={->, semithick, draw=black!40, opacity=0.2},
+    layerlabel/.style={font=\sffamily\small, align=center},
+    dottext/.style={font=\normalsize}
+]
+%--------------------------------------------------
+% Layout controls
+%--------------------------------------------------
+\def\LayerSep{2.2}
+\def\NeuronSep{0.38}
+\def\DotGap{0.55}
+
+\newcommand{\ypos}[2]{%
+  {((#2-1)/2 - (#1-1))*\NeuronSep}%
+}
+
+%--------------------------------------------------
+% Title (included in figure caption instead)
+%--------------------------------------------------
+
+%--------------------------------------------------
+% Input layer (11 neurons)
+% 7 generation params (teal) + 1 porosity (red) + 3 tortuosity (blue)
+%--------------------------------------------------
+\def\Nin{11}
+\foreach \i in {1,...,7}   \node[neuron]     (I\i) at (0, \ypos{\i}{\Nin}) {};
+\node[neuronRed]  (I8)  at (0, \ypos{8}{\Nin})  {};
+\foreach \i in {9,10,11}   \node[neuronBlue] (I\i) at (0, \ypos{\i}{\Nin}) {};
+
+% Input labels
+\node[font=\sffamily\small, anchor=east] at (-0.4, \ypos{4}{\Nin}) {$\boldsymbol{a}$, $m$};
+\node[font=\sffamily\small, anchor=east, purple!80] at (-0.4, \ypos{8}{\Nin}) {$\varepsilon$};
+\node[font=\sffamily\small, anchor=east, blue!70] at (-0.4, \ypos{10}{\Nin}) {$\tau_x, \tau_y, \tau_z$};
+
+\node[layerlabel] at (0, {-((\Nin-1)/2)*\NeuronSep - \DotGap - 0.6}) {$\boldsymbol{\theta} + (\varepsilon, \tau)$\\\textbf{(11)}};
+
+%--------------------------------------------------
+% Activation function labels above hidden layers
+%--------------------------------------------------
+% GELU labels moved after connections (see below)
+
+%--------------------------------------------------
+% Hidden layers (representative nodes, actual count labelled)
+% 256 architecture: [768, 464, 280, 168, 104, 64]
+%--------------------------------------------------
+\def\Ha{20}  % visual nodes for 768
+\foreach \i in {1,...,\Ha}
+  \node[neuron] (H1\i) at (\LayerSep, \ypos{\i}{\Ha}) {};
+\node[layerlabel] at (\LayerSep, {-((\Ha-1)/2)*\NeuronSep - \DotGap - 0.6}) {\textbf{768}};
+
+\def\Hb{16}  % visual nodes for 464
+\foreach \i in {1,...,\Hb}
+  \node[neuron] (H2\i) at (2*\LayerSep, \ypos{\i}{\Hb}) {};
+\node[layerlabel] at (2*\LayerSep, {-((\Hb-1)/2)*\NeuronSep - \DotGap - 0.6}) {\textbf{464}};
+
+\def\Hc{12}  % visual nodes for 280
+\foreach \i in {1,...,\Hc}
+  \node[neuron] (H3\i) at (3*\LayerSep, \ypos{\i}{\Hc}) {};
+\node[layerlabel] at (3*\LayerSep, {-((\Hc-1)/2)*\NeuronSep - \DotGap - 0.6}) {\textbf{280}};
+
+\def\Hd{9}  % visual nodes for 168
+\foreach \i in {1,...,\Hd}
+  \node[neuron] (H4\i) at (4*\LayerSep, \ypos{\i}{\Hd}) {};
+\node[layerlabel] at (4*\LayerSep, {-((\Hd-1)/2)*\NeuronSep - \DotGap - 0.6}) {\textbf{168}};
+
+\def\He{7}  % visual nodes for 104
+\foreach \i in {1,...,\He}
+  \node[neuron] (H5\i) at (5*\LayerSep, \ypos{\i}{\He}) {};
+\node[layerlabel] at (5*\LayerSep, {-((\He-1)/2)*\NeuronSep - \DotGap - 0.6}) {\textbf{104}};
+
+\def\Hf{5}  % visual nodes for 64
+\foreach \i in {1,...,\Hf}
+  \node[neuron] (H6\i) at (6*\LayerSep, \ypos{\i}{\Hf}) {};
+\node[layerlabel] at (6*\LayerSep, {-((\Hf-1)/2)*\NeuronSep - \DotGap - 0.6}) {\textbf{64}};
+
+%--------------------------------------------------
+% Output layer (3 neurons: Kxx, Kyy, Kzz)
+%--------------------------------------------------
+\def\Nout{3}
+\foreach \i in {1,...,\Nout}
+  \node[neuron] (O\i) at (7*\LayerSep, \ypos{\i}{\Nout}) {};
+\node[layerlabel] at (7*\LayerSep, {-((\Nout-1)/2)*\NeuronSep - \DotGap - 0.6}) {$\mathbf{K}$\\\textbf{(3)}};
+
+% Output component labels
+\node[font=\sffamily\small, anchor=west] at (7*\LayerSep+0.4, \ypos{1}{\Nout}) {$K_{xx}$};
+\node[font=\sffamily\small, anchor=west] at (7*\LayerSep+0.4, \ypos{2}{\Nout}) {$K_{yy}$};
+\node[font=\sffamily\small, anchor=west] at (7*\LayerSep+0.4, \ypos{3}{\Nout}) {$K_{zz}$};
+
+%--------------------------------------------------
+% Connections
+%--------------------------------------------------
+\foreach \i in {1,...,\Nin}
+  \foreach \j in {1,...,\Ha}
+    \draw[conn] (I\i) -- (H1\j);
+
+\foreach \i in {1,...,\Ha}
+  \foreach \j in {1,...,\Hb}
+    \draw[conn] (H1\i) -- (H2\j);
+
+\foreach \i in {1,...,\Hb}
+  \foreach \j in {1,...,\Hc}
+    \draw[conn] (H2\i) -- (H3\j);
+
+\foreach \i in {1,...,\Hc}
+  \foreach \j in {1,...,\Hd}
+    \draw[conn] (H3\i) -- (H4\j);
+
+\foreach \i in {1,...,\Hd}
+  \foreach \j in {1,...,\He}
+    \draw[conn] (H4\i) -- (H5\j);
+
+\foreach \i in {1,...,\He}
+  \foreach \j in {1,...,\Hf}
+    \draw[conn] (H5\i) -- (H6\j);
+
+\foreach \i in {1,...,\Hf}
+  \foreach \j in {1,...,\Nout}
+    \draw[conn] (H6\i) -- (O\j);
+
+%--------------------------------------------------
+% GELU labels (drawn last, above each layer)
+%--------------------------------------------------
+\node[font=\sffamily\scriptsize, fill=white, inner sep=1pt, text=gray] at (\LayerSep, {((\Ha-1)/2)*\NeuronSep + 0.8}) {GELU};
+\node[font=\sffamily\scriptsize, fill=white, inner sep=1pt, text=gray] at (2*\LayerSep, {((\Hb-1)/2)*\NeuronSep + 0.8}) {GELU};
+\node[font=\sffamily\scriptsize, fill=white, inner sep=1pt, text=gray] at (3*\LayerSep, {((\Hc-1)/2)*\NeuronSep + 0.8}) {GELU};
+\node[font=\sffamily\scriptsize, fill=white, inner sep=1pt, text=gray] at (4*\LayerSep, {((\Hd-1)/2)*\NeuronSep + 0.8}) {GELU};
+\node[font=\sffamily\scriptsize, fill=white, inner sep=1pt, text=gray] at (5*\LayerSep, {((\He-1)/2)*\NeuronSep + 0.8}) {GELU};
+\node[font=\sffamily\scriptsize, fill=white, inner sep=1pt, text=gray] at (6*\LayerSep, {((\Hf-1)/2)*\NeuronSep + 0.8}) {GELU};
+
+\end{tikzpicture}

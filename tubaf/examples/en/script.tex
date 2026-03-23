@@ -1,0 +1,64 @@
+\documentclass{tubaf-script}
+\usepackage[sans]{tubaf-fonts}
+
+\usepackage[english]{babel}
+
+\usepackage{graphicx}
+\usepackage{blindtext}
+
+\usepackage{tabularray}
+\UseTblrLibrary{booktabs}
+
+\usepackage[style=numeric, backend=biber, sorting=none]{biblatex}
+\addbibresource{refs.bib}
+
+% Document
+\begin{document}
+	\subject{Great Script}
+	\module[ImpMod]{Important Module}
+	\course{Very Important Course}
+	\semester[WiSe 2023/24]{Winter semester 2023/24}
+	\author{Max Mustermann \and Erika Mustermann}
+	
+	\logo{\includegraphics{innovative-hochschule}, \includegraphics{bg}} % Logo of Institute, Project etc.
+	
+	\maketitle
+	
+	\tableofcontents
+	
+	\blinddocument % generate some blindtext
+	
+	
+	\begin{table}[b]
+		\centering
+		\caption{A table.}
+		\label{tab:1}
+		\begin{tblr}{lrc}
+			\toprule
+			Left    & Middle & Right \\
+			\midrule
+			Content & Content & Content \\
+			\bottomrule
+		\end{tblr}
+	\end{table}
+	
+	\Blindtext % generiert Blindtext
+	
+	\begin{figure}
+		\centering
+		\colorbox{tubaf-accent-blue1}{
+			\begin{minipage}{.8\linewidth}
+				\hfill
+				\vspace{5cm}
+			\end{minipage}
+		}
+		\caption{A figure.}
+		\label{fig:1}
+	\end{figure}
+	
+	\Blindtext % generate some blindtext
+	
+	\nocite{*} % include all entries in the bibliography for testing
+	\printbibliography
+	
+\end{document}

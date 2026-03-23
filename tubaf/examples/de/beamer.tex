@@ -1,0 +1,114 @@
+\documentclass[title-dark, foot-trapezoid]{tubaf-beamer}
+\usepackage[sans]{tubaf-fonts}
+
+\usepackage[ngerman]{babel}
+
+\usepackage{amsmath}
+
+\usepackage{blindtext}
+
+\usepackage[style=authoryear, backend=biber]{biblatex}
+\addbibresource{refs.bib}
+
+% Document
+\begin{document}
+	\title{Eine glorreiche Präsentation mit Hühnern, einem g und viel mehr Worten, als eigentlich für einen Titel nötig wären}
+	\subtitle{Extraordinäre Konferenz}
+	\author{\speaker{Erika Mustermann} \and Max Mustermann}
+	\date{\today}
+	\institute{Institut für Hühnerkunde, TU Bergakademie Freiberg}
+	
+	\logo{\includegraphics{innovative-hochschule}, \includegraphics{innovative-hochschule}} % Einfügen des Zweitlogos, z.B. des Instituts oder Projekts
+	\titlegraphic{\includegraphics{bg}}
+	
+	\frame[plain]{\maketitle}
+	
+	\begin{frame}{Inhalt}
+		\tableofcontents
+	\end{frame}
+	
+	
+	\section{Einleitung}
+	\frame{\sectionpage}
+	
+	\begin{frame}[t]{Erste Folie}
+		\begin{itemize}
+			\item It1, nach~\cite{art}.
+			\item It2
+			\item Das komplexe Alter \emph{akzeptiert} das Ziel eines Ausgleichs durch irrelevante Haltung.
+			Es ist keineswegs neu, Flüssen zu helfen.
+			Die Erwartungen werden von Abby fokussiert.
+		\end{itemize}
+	\end{frame}
+	
+	\begin{frame}{Zweite Folie}
+		\footreference{\fullcite{book}}
+		\framesubtitle{Gleichungen etc.}
+		\[
+		c^2 = a^2 + b^2 - 2ab \cos \gamma
+		\]
+		
+		\[
+		\varepsilon = \frac{\Delta L}{L_0}
+		\]
+	\end{frame}
+	
+	
+	\section{Teil 2}
+	\frame{\sectionpage}
+	
+	\begin{frame}{Beschreibungen}
+		\begin{description}
+			\item [It1] Text\ldots
+			\item[It2] Das komplexe Alter \emph{akzeptiert} das Ziel eines Ausgleichs durch irrelevante Haltung.
+			Es ist keineswegs neu, Flüssen zu helfen.
+			Die Erwartungen werden von Abby fokussiert.
+		\end{description}
+		\footreference{\fullcite{art}}
+	\end{frame}
+	
+	
+	\section{Teil 3}
+	\frame{\sectionpage}
+	
+	\begin{frame}{Abbildungen}
+		\begin{columns}
+			\begin{column}{0.5\linewidth}
+				Das komplexe Alter \emph{akzeptiert} das Ziel eines Ausgleichs durch irrelevante Haltung.
+				Es ist keineswegs neu, Flüssen zu helfen.
+				Die Erwartungen werden von Abby fokussiert.
+			\end{column}
+			\begin{column}{0.5\linewidth}
+				\includegraphics[width=\linewidth]{bg}
+			\end{column}
+		\end{columns}
+	\end{frame}
+	
+	\subsection{Und die Unterteilung}
+	\frame{\subsectionpage}
+	
+	\begin{frame}[t]{Blöcke}
+		\begin{block}{Block}
+			\begin{itemize}
+				\item It1
+				\item It2
+				\item Das komplexe Alter \emph{akzeptiert} das Ziel eines Ausgleichs durch irrelevante Haltung.
+			\end{itemize}
+		\end{block}
+		\begin{alertblock}{Alert Block}
+			Es ist keineswegs neu, Flüssen zu helfen.
+		\end{alertblock}
+		\begin{exampleblock}{Example Block}
+			Die Erwartungen werden von Abby fokussiert.
+		\end{exampleblock}
+	\end{frame}
+	
+	\begin{frame}[allowframebreaks]{Literatur}
+		\printbibliography
+	\end{frame}
+	
+	\begin{frame}[plain]{}
+		\makeclosing
+	\end{frame}
+	
+\end{document}

@@ -1,0 +1,42 @@
+\documentclass[]{tubaf-letter}
+\usepackage[sans]{tubaf-fonts}
+
+\usepackage[ngerman]{babel}
+
+\usepackage{blindtext}
+
+\usepackage{graphicx}
+
+\usepackage{tabularray}
+
+
+\begin{document}
+    \logo{\includegraphics{innovative-hochschule}} % Einfügen des Zweitlogos, z.B. des Instituts oder Projekts
+
+    \processor{Erika Mustermann}
+    \room{Musterbau 219}
+    \phone{03731 39 0}
+    \mail{erika.mustermann@tu-freiberg.de}
+    \date{\today}
+
+    \faculty{Fakultät für Tierwissenschaften}
+    \institute{Institut für Hühnerkunde}
+    \group{Arbeitsgruppe Küken}
+
+    \author{Erika Mustermann}
+    \backaddress{Musterstraße 2, 0002 Musterstadt-Neustadt}
+
+    \begin{letter}{
+        Max Mustermann    \\
+        Musterstraße 1    \\
+        0001 Musterstadt\\
+    }
+        \subject{Testbrief}
+
+        \opening{Sehr geehrte Dame, sehr geehrter Herr,}
+
+        \Blindtext
+
+        \closing{Mit freundlichen Grüßen}
+    \end{letter}
+\end{document}
